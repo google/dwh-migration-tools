@@ -294,9 +294,49 @@ public class MetastoreConnectionDetailsScriptTest {
     assertRedacted(
         "jdbc:mysql://address=(host=<redacted>)(user=<redacted>)(password=<redacted>)/metastore",
         "jdbc:mysql://address=(host=metastore-host)(user=hive)(password=Se;cr&et1)/metastore");
+    // The first value runs to the closing parenthesis, so the other pairs are redacted with it.
     assertRedacted(
-        "jdbc:mysql://(host=<redacted>,user=<redacted>,password=<redacted>)/metastore",
+        "jdbc:mysql://(host=<redacted>)/metastore",
         "jdbc:mysql://(host=metastore-host,user=hive,password=Se;cr&et1)/metastore");
+  }
+
+  @Test
+  public void run_parenthesizedPropertyValueWithCommaOrAt_redacted() throws Exception {
+    assertRedacted(
+        "jdbc:mysql://address=(host=<redacted>)(user=<redacted>)(password=<redacted>)/metastore",
+        "jdbc:mysql://address=(host=metastore-host)(user=hive)(password=Se,cret1)/metastore");
+    assertRedacted(
+        "jdbc:mysql://address=(host=<redacted>)(user=<redacted>)(password=<redacted>)/metastore",
+        "jdbc:mysql://address=(host=metastore-host)(user=hive)(password=Se,c@ret1)/metastore");
+    assertRedacted(
+        "jdbc:mysql://(host=<redacted>)/metastore",
+        "jdbc:mysql://(host=metastore-host,user=hive@corp,password=Se,c@ret1)/metastore");
+  }
+
+  @Test
+  public void run_semicolonParameterValueWithTextAfterBraces_redacted() throws Exception {
+    assertRedacted(
+        "jdbc:derby:;user=<redacted>;create=<redacted>",
+        "jdbc:derby:;user={hive;password=Sec}ret1;create=true");
+    assertRedacted(
+        "jdbc:sqlserver://metastore-host:1433;password=<redacted>;encrypt=<redacted>",
+        "jdbc:sqlserver://metastore-host:1433;password={Se;cr}};et1}tail;encrypt=true");
+  }
+
+  @Test
+  public void run_userInfoWithParensAndParameterSyntax_removed() throws Exception {
+    assertRedacted(
+        "jdbc:mysql://metastore-host:3306/metastore",
+        "jdbc:mysql://hive:p(s)s;a=b@metastore-host:3306/metastore");
+    assertRedacted(
+        "jdbc:mariadb://metastore-host:3306/metastore",
+        "jdbc:mariadb://hive:p(s)s,a=b@metastore-host:3306/metastore");
+    assertRedacted(
+        "jdbc:postgresql://metastore-host:5432/metastore",
+        "jdbc:postgresql://hive:p(s;a=b@metastore-host:5432/metastore");
+    assertRedacted(
+        "jdbc:mysql://metastore-host:3306/metastore",
+        "jdbc:mysql://hive:p(a=b)c@metastore-host:3306/metastore");
   }
 
   @Test
