@@ -20,6 +20,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import com.google.common.collect.ImmutableMap;
 import java.io.IOException;
@@ -143,8 +144,11 @@ public class FileSystemOutputHandleTest {
     Path root = temporaryFolder.newFolder("out").toPath();
     String absoluteTarget = root.toAbsolutePath().resolve("columns.csv").toString();
 
-    assertThrows(
-        IllegalArgumentException.class, () -> new FileSystemOutputHandle(root, absoluteTarget));
+    IllegalArgumentException exception =
+        assertThrows(
+            IllegalArgumentException.class, () -> new FileSystemOutputHandle(root, absoluteTarget));
+
+    assertTrue(exception.getMessage().contains("is not a relative path"));
   }
 
   private FileSystem newZipFileSystem() throws IOException {
