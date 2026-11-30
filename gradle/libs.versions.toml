@@ -69,7 +69,7 @@ avro = "1.11.4"
 fastutil = "8.5.15"
 h2 = "2.4.240"
 parquet = "1.15.2"
-google = "2.69.0"
+google = "2.79.0"
 oozie-client = "5.2.1"
 amazon = "2.31.16"
 jna = "5.18.1"
@@ -198,7 +198,7 @@ opentelemetry-api-incubator = { module = "io.opentelemetry:opentelemetry-api-inc
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version = "1.67.0" }
 zookeeper = { module = "org.apache.zookeeper:zookeeper", version.ref = "zookeeper"}
 hadoop-shaded-protobuf = { module = "org.apache.hadoop.thirdparty:hadoop-shaded-protobuf_3_25", version = "1.5.0"}
-dumper-google-cloud-storage = { module = "com.google.cloud:google-cloud-storage", version = "2.53.0" }
+dumper-google-cloud-storage = { module = "com.google.cloud:google-cloud-storage", version = "2.79.0" }
 api-common = { module = "com.google.api:api-common", version = "2.64.0" }
 google-auth-library-credentials = { module = "com.google.auth:google-auth-library-credentials", version = "1.48.0" }
 google-auth-library-oauth2-http = { module = "com.google.auth:google-auth-library-oauth2-http", version = "1.48.0" }
