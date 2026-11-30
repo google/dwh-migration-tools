@@ -98,6 +98,23 @@ dependencies {
     implementation libs.snappy.java // explicit version for vulnerabilities update
     implementation libs.hadoop.shaded.guava // explicit version for vulnerabilities update
 
+    constraints {
+        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
+        // so writing the lockfile again lowered them.
+        implementation(libs.woodstox.core) {
+            because 'hadoop-common asks for 5.4.0'
+        }
+        implementation(libs.stax2.api) {
+            because 'hadoop-common asks for 4.2.1'
+        }
+        implementation(libs.re2j) {
+            because 'hadoop-common asks for 1.1; the Google Cloud clients ask for 1.8 at runtime only'
+        }
+        implementation(libs.auto.value.annotations) {
+            because 'the Google Cloud clients ask for 1.11.0 at runtime; compileOnly uses this version'
+        }
+    }
+
     implementation libs.hadoop.hdfs.client
     implementation(libs.harawata.appdirs) {
         exclude group: "net.java.dev.jna", module: "jna"
