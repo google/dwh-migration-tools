@@ -34,6 +34,7 @@ import com.google.edwmigration.dumper.application.dumper.MetadataDumperUsageExce
 import com.google.edwmigration.dumper.application.dumper.connector.MetadataConnector;
 import com.google.edwmigration.dumper.application.dumper.task.JdbcSelectTask;
 import com.google.edwmigration.dumper.application.dumper.task.Task;
+import com.google.edwmigration.dumper.application.dumper.task.TaskCategory;
 import com.google.edwmigration.dumper.plugin.lib.dumper.spi.CoreMetadataDumpFormat;
 import com.google.edwmigration.dumper.plugin.lib.dumper.spi.SnowflakeMetadataDumpFormat;
 import com.google.edwmigration.dumper.test.TestUtils;
@@ -518,6 +519,51 @@ public class SnowflakeMetadataConnectorTest extends AbstractSnowflakeConnectorEx
 
     assertArrayEquals(expectedPkHeaders, pkHeaders);
     assertArrayEquals(expectedUkHeaders, ukHeaders);
+  }
+
+  @Test
+  public void accountInfoTask_presentAcrossAllConnectorsAndModes() throws Exception {
+    ImmutableList<MetadataConnector> connectors =
+        ImmutableList.of(
+            new SnowflakeMetadataConnector(),
+            new SnowflakeAccountUsageMetadataConnector(),
+            new SnowflakeInformationSchemaMetadataConnector());
+
+    for (MetadataConnector targetConnector : connectors) {
+      assertAccountInfoTask(targetConnector);
+    }
+    assertAccountInfoTask(new SnowflakeMetadataConnector(), "--assessment");
+  }
+
+  private static void assertAccountInfoTask(MetadataConnector targetConnector, String... extraArgs)
+      throws Exception {
+    List<String> args = new ArrayList<>();
+    args.add("--connector");
+    args.add(targetConnector.getName());
+    for (String arg : extraArgs) {
+      args.add(arg);
+    }
+    List<Task<?>> tasks = new ArrayList<>();
+    targetConnector.addTasksTo(tasks, ConnectorArguments.create(args));
+
+    List<JdbcSelectTask> accountInfoTasks = new ArrayList<>();
+    for (Task<?> task : tasks) {
+      if (task instanceof JdbcSelectTask && "account_info.csv".equals(task.getName())) {
+        accountInfoTasks.add((JdbcSelectTask) task);
+      }
+    }
+
+    assertEquals(1, accountInfoTasks.size());
+    JdbcSelectTask accountInfoTask = accountInfoTasks.get(0);
+    assertEquals("SELECT CURRENT_REGION() AS ACCOUNT_REGION", accountInfoTask.getSql());
+    assertEquals(TaskCategory.OPTIONAL, accountInfoTask.getCategory());
+    assertEquals(
+        SnowflakeMetadataConnector.AccountInfoHeader.class, accountInfoTask.getHeaderClass());
+    assertArrayEquals(
+        new SnowflakeMetadataConnector.AccountInfoHeader[] {
+          SnowflakeMetadataConnector.AccountInfoHeader.AccountRegion
+        },
+        SnowflakeMetadataConnector.AccountInfoHeader.values());
   }
 
   private static ImmutableMultimap<String, String> collectSqlStatementsAsMultimap(

@@ -264,6 +264,12 @@ public class SnowflakeMetadataConnector extends AbstractSnowflakeConnector
     if (!arguments.isIgnoreCloneOnlyDatabase()) {
       out.add(new CheckClonedDatabasesTask());
     }
+    out.add(
+        new JdbcSelectTask(
+                "account_info.csv",
+                "SELECT CURRENT_REGION() AS ACCOUNT_REGION",
+                TaskCategory.OPTIONAL)
+            .withHeaderClass(AccountInfoHeader.class));
 
     boolean isAssessment = arguments.isAssessment();
     addSqlTasksWithInfoSchemaFallback(
@@ -602,6 +608,10 @@ public class SnowflakeMetadataConnector extends AbstractSnowflakeConnector
       identifierName = identifierName.toUpperCase();
     }
     return identifierName;
+  }
+
+  public enum AccountInfoHeader {
+    AccountRegion
   }
 
   public enum CheckClonedDatabasesHeader {

@@ -15,3 +15,4 @@ table_constraints.csv: "SELECT constraint_catalog, constraint_schema, constraint
 external_tables.csv: "SHOW EXTERNAL TABLES"
 primary_keys.csv: "SHOW PRIMARY KEYS"
 unique_keys.csv: "SHOW UNIQUE KEYS"
+account_info.csv: "SELECT CURRENT_REGION() AS ACCOUNT_REGION"
