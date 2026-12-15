@@ -18,3 +18,5 @@ updates:
     - dependency-name: "org.apache.avro:avro"
       # Avro 1.12.0 was build with Java 11
       versions: [">=1.12.0"]
+    cooldown:
+      default-days: 7
