@@ -110,6 +110,23 @@ dependencies {
             strictly libs.versions.guava.get()
         }
     }
+
+    constraints {
+        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
+        // so writing the lockfile again lowered them.
+        hive312RuntimeOnly("org.apache.hadoop:hadoop-hdfs") {
+            version {
+                require '2.7.2'
+            }
+            because 'hadoop-client and hbase ask for 2.7.1'
+        }
+        hive312RuntimeOnly("org.apache.hadoop:hadoop-yarn-registry") {
+            version {
+                require '3.1.3'
+            }
+            because 'hive-exec asks for 3.1.0'
+        }
+    }
 }
 
 dependencyLocking {
