@@ -8,10 +8,14 @@ plugins {
 apply plugin: 'com.github.jk1.dependency-license-report'
 apply plugin: 'com.adarshr.test-logger'
 
-if (project.hasProperty('release') || project.hasProperty('ci') || project.hasProperty('jdk8')) {
+if (project.hasProperty('jdk8')) {
+    throw new GradleException("The Dumper requires Java 11 or later. Replace -Pjdk8 with -Pjdk11 and run the build with JDK 11.")
+}
+
+if (project.hasProperty('release') || project.hasProperty('ci') || project.hasProperty('jdk11')) {
     // todo add check for version ends with '-SNAPSHOT' after b/440037454
-    if (JavaVersion.current() != JavaVersion.VERSION_1_8) {
-        throw new GradleException("The Dumper release and CI builds must be run with JDK 8 but was executed with JDK " + JavaVersion.current())
+    if (JavaVersion.current() != JavaVersion.VERSION_11) {
+        throw new GradleException("The Dumper release and CI builds must be run with JDK 11 but was executed with JDK " + JavaVersion.current())
     }
 }
 
