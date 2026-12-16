@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import javax.annotation.CheckForNull;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
 import org.apache.http.HttpHeaders;
 import org.apache.http.HttpHost;
@@ -42,8 +44,11 @@ import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.client.protocol.HttpClientContext;
 import org.apache.http.client.utils.URIUtils;
+import org.apache.http.conn.ssl.DefaultHostnameVerifier;
 import org.apache.http.conn.ssl.NoopHostnameVerifier;
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
 import org.apache.http.conn.ssl.TrustAllStrategy;
+import org.apache.http.conn.util.PublicSuffixMatcherLoader;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.apache.http.impl.client.HttpClientBuilder;
@@ -51,6 +56,7 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.protocol.HttpContext;
 import org.apache.http.ssl.SSLContextBuilder;
+import org.apache.http.ssl.SSLContexts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,6 +76,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Both clients verify TLS certificates and host names against the JVM default trust store. With
  * {@code --cloudera-disable-tls-validation} they accept any certificate instead.
+ *
+ * <p>Both clients offer only TLS 1.2 unless the {@code jdk.tls.client.protocols} system property
+ * names other protocols. See {@link #clientTlsProtocols}.
  */
 public final class ClouderaHttpClientFactory {
 
@@ -88,6 +97,15 @@ public final class ClouderaHttpClientFactory {
    * (parsing large HDFS logs). We give them 30s to respond before giving up.
    */
   private static final int SOCKET_TIMEOUT_MS = 30000;
+
+  /** The JSSE system property that lists the TLS protocols a client offers. */
+  static final String TLS_PROTOCOLS_PROPERTY = "jdk.tls.client.protocols";
+
+  /**
+   * The TLS protocol offered when {@link #TLS_PROTOCOLS_PROPERTY} is not set. It is what Java 8
+   * clients offer by default, so the Dumper connects the same way on every Java version.
+   */
+  static final String DEFAULT_TLS_PROTOCOL = "TLSv1.2";
 
   /**
    * Creates a {@link CloseableHttpClient} configured for Cloudera Manager and performs the login
@@ -109,9 +127,7 @@ public final class ClouderaHttpClientFactory {
       URI apiUri, String username, String password, boolean disableTlsValidation) throws Exception {
 
     HttpClientBuilder builder = HttpClients.custom();
-    if (disableTlsValidation) {
-      configureTrustAllSSL(builder);
-    }
+    configureTls(builder, disableTlsValidation);
     CloseableHttpClient client = builder.build();
 
     try {
@@ -159,9 +175,7 @@ public final class ClouderaHttpClientFactory {
   public static CloseableHttpClient createBasicAuthClient(
       URI apiUri, String username, String password, boolean disableTlsValidation) throws Exception {
     HttpClientBuilder builder = HttpClients.custom();
-    if (disableTlsValidation) {
-      configureTrustAllSSL(builder);
-    }
+    configureTls(builder, disableTlsValidation);
 
     String authHeader =
         "Basic "
@@ -292,13 +306,52 @@ public final class ClouderaHttpClientFactory {
     }
   }
 
-  private static HttpClientBuilder configureTrustAllSSL(HttpClientBuilder builder)
+  /**
+   * Returns the TLS protocols that Cloudera clients offer: the comma-separated protocols of {@code
+   * propertyValue}, the value of {@link #TLS_PROTOCOLS_PROPERTY}, or {@link #DEFAULT_TLS_PROTOCOL}
+   * when it is unset or blank.
+   *
+   * <p>A Java 11 or later client also offers TLS 1.3. Against the Cloudera Manager of the
+   * end-to-end test cluster, such a handshake stalls and the connection is reset after several
+   * minutes, while the same Dumper connects at once when it offers only TLS 1.2, as Java 8 does.
+   * Setting the property, for example to {@code TLSv1.3,TLSv1.2}, restores the JVM's choice.
+   */
+  static String[] clientTlsProtocols(@CheckForNull String propertyValue) {
+    List<String> protocols = new ArrayList<>();
+    if (propertyValue != null) {
+      for (String protocol : propertyValue.split(",")) {
+        String trimmed = protocol.trim();
+        if (!trimmed.isEmpty()) {
+          protocols.add(trimmed);
+        }
+      }
+    }
+    if (protocols.isEmpty()) {
+      protocols.add(DEFAULT_TLS_PROTOCOL);
+    }
+    return protocols.toArray(new String[0]);
+  }
+
+  private static void configureTls(HttpClientBuilder builder, boolean disableTlsValidation)
       throws Exception {
-    logger.warn("TLS certificate and host name validation is disabled for Cloudera connections.");
-    builder.setSSLContext(
-        new SSLContextBuilder().loadTrustMaterial(null, TrustAllStrategy.INSTANCE).build());
-    builder.setSSLHostnameVerifier(NoopHostnameVerifier.INSTANCE);
-    return builder;
+    SSLContext sslContext;
+    HostnameVerifier hostnameVerifier;
+    if (disableTlsValidation) {
+      logger.warn("TLS certificate and host name validation is disabled for Cloudera connections.");
+      sslContext =
+          new SSLContextBuilder().loadTrustMaterial(null, TrustAllStrategy.INSTANCE).build();
+      hostnameVerifier = NoopHostnameVerifier.INSTANCE;
+    } else {
+      // The same trust store and host name checks that HttpClients.custom() uses by default.
+      sslContext = SSLContexts.createDefault();
+      hostnameVerifier = new DefaultHostnameVerifier(PublicSuffixMatcherLoader.getDefault());
+    }
+    builder.setSSLSocketFactory(
+        new SSLConnectionSocketFactory(
+            sslContext,
+            clientTlsProtocols(System.getProperty(TLS_PROTOCOLS_PROPERTY)),
+            null,
+            hostnameVerifier));
   }
 
   private static void authenticateViaForm(

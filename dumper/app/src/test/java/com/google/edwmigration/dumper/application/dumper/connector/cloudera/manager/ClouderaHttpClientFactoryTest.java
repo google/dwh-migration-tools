@@ -29,19 +29,31 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.temporaryRedirect;
 import static com.github.tomakehurst.wiremock.client.WireMock.unauthorized;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.google.edwmigration.dumper.application.dumper.MetadataDumperUsageException;
 import com.google.edwmigration.dumper.application.dumper.connector.cloudera.manager.exception.SparkHistoryConnectionException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.security.KeyStore;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 import org.apache.http.client.ClientProtocolException;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
@@ -321,5 +333,132 @@ public class ClouderaHttpClientFactoryTest {
         ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", "other.net/.example.com"));
     assertFalse(ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", ""));
     assertFalse(ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", null));
+  }
+
+  @Test
+  public void clientTlsProtocols_unsetOrBlank_returnsTls12() {
+    String[] tls12 = {"TLSv1.2"};
+    assertArrayEquals(tls12, ClouderaHttpClientFactory.clientTlsProtocols(null));
+    assertArrayEquals(tls12, ClouderaHttpClientFactory.clientTlsProtocols(""));
+    assertArrayEquals(tls12, ClouderaHttpClientFactory.clientTlsProtocols(" , "));
+  }
+
+  @Test
+  public void clientTlsProtocols_set_returnsListedProtocols() {
+    assertArrayEquals(
+        new String[] {"TLSv1.3", "TLSv1.2"},
+        ClouderaHttpClientFactory.clientTlsProtocols(" TLSv1.3, TLSv1.2 ,"));
+  }
+
+  @Test
+  public void createClouderaManagerClient_serverSupportsTls13_negotiatesTls12() throws Exception {
+    assumeTls13Supported();
+    try (TlsProbeServer probe = new TlsProbeServer("TLSv1.3", "TLSv1.2")) {
+      assertThrows(
+          Exception.class,
+          () ->
+              ClouderaHttpClientFactory.createClouderaManagerClient(
+                  probe.apiUri(), "user", "pass", true));
+
+      probe.assertNegotiated("TLSv1.2");
+    }
+  }
+
+  @Test
+  public void createBasicAuthClient_serverSupportsTls13_negotiatesTls12() throws Exception {
+    assumeTls13Supported();
+    try (TlsProbeServer probe = new TlsProbeServer("TLSv1.3", "TLSv1.2");
+        CloseableHttpClient client =
+            ClouderaHttpClientFactory.createBasicAuthClient(probe.apiUri(), "user", "pass", true)) {
+      assertThrows(IOException.class, () -> executeGet(client, probe.apiUri().toString()));
+
+      probe.assertNegotiated("TLSv1.2");
+    }
+  }
+
+  @Test
+  public void createBasicAuthClient_tlsProtocolsPropertySet_offersListedProtocols()
+      throws Exception {
+    assumeTls13Supported();
+    String previous = System.getProperty(ClouderaHttpClientFactory.TLS_PROTOCOLS_PROPERTY);
+    System.setProperty(ClouderaHttpClientFactory.TLS_PROTOCOLS_PROPERTY, "TLSv1.3,TLSv1.2");
+    try (TlsProbeServer probe = new TlsProbeServer("TLSv1.3", "TLSv1.2");
+        CloseableHttpClient client =
+            ClouderaHttpClientFactory.createBasicAuthClient(probe.apiUri(), "user", "pass", true)) {
+      assertThrows(IOException.class, () -> executeGet(client, probe.apiUri().toString()));
+
+      probe.assertNegotiated("TLSv1.3");
+    } finally {
+      if (previous == null) {
+        System.clearProperty(ClouderaHttpClientFactory.TLS_PROTOCOLS_PROPERTY);
+      } else {
+        System.setProperty(ClouderaHttpClientFactory.TLS_PROTOCOLS_PROPERTY, previous);
+      }
+    }
+  }
+
+  private static void assumeTls13Supported() throws Exception {
+    assumeTrue(
+        "This JDK does not support TLS 1.3",
+        Arrays.asList(SSLContext.getDefault().getSupportedSSLParameters().getProtocols())
+            .contains("TLSv1.3"));
+  }
+
+  /**
+   * An HTTPS port that completes TLS handshakes with the given protocols, records the negotiated
+   * protocol, and closes each connection without an HTTP response.
+   */
+  private static final class TlsProbeServer implements AutoCloseable {
+
+    private final SSLServerSocket serverSocket;
+    private final List<String> negotiated = new CopyOnWriteArrayList<>();
+    private final Thread acceptor;
+
+    TlsProbeServer(String... protocols) throws Exception {
+      KeyStore keyStore = KeyStore.getInstance("JKS");
+      // The self-signed certificate WireMock serves HTTPS with.
+      try (InputStream in = WireMockServer.class.getClassLoader().getResourceAsStream("keystore")) {
+        keyStore.load(in, "password".toCharArray());
+      }
+      KeyManagerFactory keyManagers =
+          KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+      keyManagers.init(keyStore, "password".toCharArray());
+      SSLContext context = SSLContext.getInstance("TLS");
+      context.init(keyManagers.getKeyManagers(), null, null);
+      serverSocket = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0);
+      serverSocket.setEnabledProtocols(protocols);
+      acceptor = new Thread(this::acceptConnections, "tls-probe-server");
+      acceptor.setDaemon(true);
+      acceptor.start();
+    }
+
+    URI apiUri() {
+      return URI.create("https://localhost:" + serverSocket.getLocalPort() + "/api/v41/");
+    }
+
+    void assertNegotiated(String protocol) {
+      assertFalse("No TLS handshake completed", negotiated.isEmpty());
+      for (String actual : negotiated) {
+        assertEquals(protocol, actual);
+      }
+    }
+
+    private void acceptConnections() {
+      while (!serverSocket.isClosed()) {
+        try (SSLSocket socket = (SSLSocket) serverSocket.accept()) {
+          socket.setSoTimeout(10000);
+          socket.startHandshake();
+          negotiated.add(socket.getSession().getProtocol());
+        } catch (IOException e) {
+          // A failed handshake or the closed server socket. Nothing is recorded.
+        }
+      }
+    }
+
+    @Override
+    public void close() throws Exception {
+      serverSocket.close();
+      acceptor.join(10000);
+    }
   }
 }
