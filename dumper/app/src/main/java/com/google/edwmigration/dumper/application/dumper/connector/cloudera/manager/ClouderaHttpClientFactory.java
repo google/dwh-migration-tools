@@ -90,6 +90,20 @@ public final class ClouderaHttpClientFactory {
   private static final int SOCKET_TIMEOUT_MS = 30000;
 
   /**
+   * Connection timeout of the Cloudera Manager client (30 seconds). Without it, a TCP connection to
+   * an unreachable Cloudera Manager waits for the operating system's limit, which is minutes.
+   */
+  static final int CM_CONNECTION_TIMEOUT_MS = 30_000;
+
+  /**
+   * Socket timeout of the Cloudera Manager client (5 minutes): the longest wait for data, including
+   * during the TLS handshake. Without it, a Cloudera Manager that accepts the connection but never
+   * answers blocks the Dumper forever. It is long because some API calls, such as time series
+   * queries over a long range, take minutes on large clusters.
+   */
+  static final int CM_SOCKET_TIMEOUT_MS = 300_000;
+
+  /**
    * Creates a {@link CloseableHttpClient} configured for Cloudera Manager and performs the login
    * handshake.
    *
@@ -107,11 +121,38 @@ public final class ClouderaHttpClientFactory {
    */
   public static CloseableHttpClient createClouderaManagerClient(
       URI apiUri, String username, String password, boolean disableTlsValidation) throws Exception {
+    return createClouderaManagerClient(
+        apiUri,
+        username,
+        password,
+        disableTlsValidation,
+        clouderaManagerRequestConfig(CM_CONNECTION_TIMEOUT_MS, CM_SOCKET_TIMEOUT_MS));
+  }
+
+  /** Returns the request configuration of the Cloudera Manager client with the given timeouts. */
+  static RequestConfig clouderaManagerRequestConfig(int connectTimeoutMs, int socketTimeoutMs) {
+    return RequestConfig.custom()
+        .setConnectTimeout(connectTimeoutMs)
+        .setSocketTimeout(socketTimeoutMs)
+        .build();
+  }
+
+  /**
+   * As {@link #createClouderaManagerClient(URI, String, String, boolean)}, with the given config.
+   */
+  static CloseableHttpClient createClouderaManagerClient(
+      URI apiUri,
+      String username,
+      String password,
+      boolean disableTlsValidation,
+      RequestConfig requestConfig)
+      throws Exception {
 
     HttpClientBuilder builder = HttpClients.custom();
     if (disableTlsValidation) {
       configureTrustAllSSL(builder);
     }
+    builder.setDefaultRequestConfig(requestConfig);
     CloseableHttpClient client = builder.build();
 
     try {
