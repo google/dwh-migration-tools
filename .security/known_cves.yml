@@ -1,21 +1,5 @@
 # yaml-language-server: $schema=./known_cves_schema.json
 
-- CVE: CVE-2026-1225
-  artifact: ch.qos.logback:logback-core:1.3.16
-  justification: >
-    Not a false positive. Fixed only in logback 1.5.x, which requires Java 11; the Dumper still targets
-    Java 8. Accepted temporarily to unblock the version-only remediation in PR #1195. Remediation
-    (Java 11+ baseline) is tracked in b/579421681.
-  expiration_date: 2027-01-31
-
-- CVE: CVE-2026-9828
-  artifact: ch.qos.logback:logback-core:1.3.16
-  justification: >
-    Not a false positive. Fixed only in logback 1.5.x, which requires Java 11; the Dumper still targets
-    Java 8. Accepted temporarily to unblock the version-only remediation in PR #1195. Remediation
-    (Java 11+ baseline) is tracked in b/579421681.
-  expiration_date: 2027-01-31
-
 - CVE: CVE-2026-89044
   artifact: net.snowflake:snowflake-jdbc:4.4.1
   justification: >
@@ -27,14 +11,6 @@
     hand. Whether the Dumper reaches this code through the driver has not been checked. Tracked in
     b/579421681.
   expiration_date: 2026-12-31
-
-- CVE: CVE-2026-10532
-  artifact: ch.qos.logback:logback-core:1.3.16
-  justification: >
-    Not a false positive. Fixed only in logback 1.5.x, which requires Java 11; the Dumper still targets
-    Java 8. Accepted temporarily to unblock the version-only remediation in PR #1195. Remediation
-    (Java 11+ baseline) is tracked in b/579421681.
-  expiration_date: 2027-01-31
 
 - CVE: CVE-2026-89044
   artifact: io.grpc:grpc-netty-shaded:1.85.1

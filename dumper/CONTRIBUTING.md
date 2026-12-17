@@ -3,7 +3,7 @@
 ## Dependencies
 
 To checkout and compile the dumper the following tools and dependencies are needed: 
-1. https://openjdk.org/projects/jdk8/
+1. https://openjdk.org/projects/jdk/11/
 2. https://thrift.apache.org/ 
 
 ## Checkout and compile
