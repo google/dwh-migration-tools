@@ -60,14 +60,14 @@ The repository contains CLI tools used for data migrations, where the main one i
 
 ## Configuration
 
-- **Always** use `Java 8` for compilation and code style checks. 
+- **Always** use `Java 11` for compilation and code style checks.
 - It's preferable to define libraries in `gradle/libs.versions.toml` over direct declaration in `build.gradle`.
 
 ## Coding Conventions
 
 ### Language Level
 
-- All the code must be compatible with JDK 8 compiler.
+- All the code must compile with `--release 11`.
 
 ### Naming
 

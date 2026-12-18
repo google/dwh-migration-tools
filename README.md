@@ -14,7 +14,7 @@ and generating an archive of DDL metadata or logs for consumption by Assessment
 or the Translation Service. For more information, [read the tool
 documentation](https://cloud.google.com/bigquery/docs/generate-metadata).
 
-    To run the Dumper `Java 8` or  higher is required. Third party JDBC drivers might
+    To run the Dumper `Java 11` or higher is required. Third party JDBC drivers might
   impose additional restrictions on Java versions. Refer to the JDBC driver's manual for details.
 
 - **Batch SQL Translation Client (Removed):** The standalone Python Batch SQL
@@ -36,7 +36,7 @@ documentation](https://cloud.google.com/bigquery/docs/generate-metadata).
   [Snowflake](migration-discovery-scripts/snowflake/README.md) discovery guides.
 
 ## Compiling from source
-You need to have `JDK 8` installed. For multiple jdk versions we recommend to use https://sdkman.io/ 
+You need to have `JDK 11` installed. For multiple jdk versions we recommend to use https://sdkman.io/ 
 ### Build all the modules ###
     
     ./gradlew build
