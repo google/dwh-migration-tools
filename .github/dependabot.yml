@@ -9,7 +9,8 @@ updates:
       timezone: "UTC"
     ignore:
     - dependency-name: "com.zaxxer:HikariCP"
-      # version 4.x.x is the latest for JDK 8
+      # 4.x.x is the latest for JDK 8, which permissions-migration still targets.
+      # The dumper (Java 11) pins HikariCP 5 as dumper-hikaricp in gradle/libs.versions.toml.
       versions: [ ">=5.x.x" ]
     - dependency-name: "org.springframework:"
       # Spring Framework 5.3.x is the latest with JDK 8 support
