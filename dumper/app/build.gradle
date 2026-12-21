@@ -66,6 +66,7 @@ dependencies {
 
     annotationProcessor libs.auto.value
 
+    implementation project(':dumper:core')
     implementation project(':dumper:lib-common')
     implementation project(':dumper:lib-dumper-spi')
     implementation project(':dumper:lib-ext-bigquery')
@@ -176,6 +177,7 @@ dependencies {
     runtimeOnly libs.jna
 
     testFixturesApi testFixtures(project(':dumper:lib-common'))
+    testImplementation testFixtures(project(':dumper:core'))
 
     testImplementation libs.sqlite.jdbc
     testImplementation libs.postgresql
@@ -283,6 +285,14 @@ tasks.named('check') {
     dependsOn 'checkLicense', 'printBanner', 'verifyShadowJar'
 }
 
+// The dumper's code lives in several modules. Checking the application checks all of them, so CI's
+// `:dumper:app:build` also runs the tests of dumper/core and of the connector modules.
+tasks.named('check') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:check" }
+}
+
 tasks.named('distTar') {
     dependsOn 'installDist'
 }
@@ -321,7 +331,7 @@ tasks.register('copyGceLauncher', Copy) {
 }
 
 tasks.register("printBanner") {
-    File bannerFile = file('src/main/resources/banner/banner.txt')
+    File bannerFile = project(':dumper:core').file('src/main/resources/banner/banner.txt')
     if (bannerFile.exists()) {
         bannerFile.readLines().forEach {println it}
     } else {

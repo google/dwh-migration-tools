@@ -19,5 +19,6 @@ include(
 	':dumper:lib-dumper-spi',
 	':dumper:lib-ext-bigquery',
 	':dumper:lib-ext-hive-metastore',
+	':dumper:core',
 	':dumper:app'
 )

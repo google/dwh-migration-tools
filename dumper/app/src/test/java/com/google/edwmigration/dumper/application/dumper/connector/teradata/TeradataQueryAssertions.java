@@ -1,0 +1,30 @@
+/*
+ * Copyright 2022-2025 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.google.edwmigration.dumper.application.dumper.connector.teradata;
+
+import static com.google.edwmigration.dumper.application.dumper.connector.teradata.TeradataUtils.formatQuery;
+import static org.junit.Assert.assertEquals;
+
+/** Assertions for Teradata SQL produced by the connector, compared after formatting. */
+public final class TeradataQueryAssertions {
+
+  private TeradataQueryAssertions() {}
+
+  public static void assertQueryEquals(String expectedQuery, String actualQuery) {
+    assertEquals(formatQuery(expectedQuery), formatQuery(actualQuery));
+  }
+}
