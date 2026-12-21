@@ -28,9 +28,10 @@ The repository contains CLI tools used for data migrations, where the main one i
 - **README** (`README.md`): Information about repository tools.
 - **CVEs** (`.security/`): Known false positive CVES in the repository.
 - **GitHub workflows** (`.github/workflows`): GitHub Actions configuration.
-- **Dumper** (`dumper/app/`): Main DWH Dumper executable module. The module contains multiple connectors for different data source as `Oracle`, `Hive`, `Snowflake` and so on.
+- **Dumper** (`dumper/app/`): Main DWH Dumper executable module and distribution. It bundles `dumper/core` and every connector module.
+- **Dumper core** (`dumper/core/`): Shared code: CLI, connector SPI and `ConnectorRepository`, tasks, handles and output.
 - **Dumper** (`dumper/lib-ext-hive-metastore/`): Dedicated module for Hive-Metastore with generated code base on thrift schema.
-- **Connectors** (`dumper/app/java/com/google/edwmigration/dumper/application/dumper/connector`): Connectors root location.
+- **Connectors** (`dumper/connector-<family>/`): One module per connector family (e.g. `connector-oracle`, `connector-hive`, `connector-snowflake`), in the package `com.google.edwmigration.dumper.application.dumper.connector.<family>`.
 - **File Headers** (`gradle/codequality`): File header templates with Copyright and License.
 - **Allowed licenses** (`gradle/licenses/generally-allowed.md`): Generic licenses names allowed for use in libraries dependencies.
 - **Allowed licenses per module** (`gradle/licenses/license-allowed.json`): Licenses allowed for use in libraries dependencies per module.

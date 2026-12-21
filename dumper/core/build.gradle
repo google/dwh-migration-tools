@@ -21,8 +21,8 @@ plugins {
 }
 
 // The dumper's shared code: CLI, connector SPI and repository, task runner, CSV and ZIP output,
-// handles, telemetry and the cloud extractor. Connector families live in dumper/app until they
-// move to their own modules.
+// handles, telemetry and the cloud extractor. Each connector family has its own
+// dumper/connector-<family> module.
 
 apply plugin: 'com.adarshr.test-logger'
 
@@ -61,9 +61,6 @@ dependencies {
     // gs:// output and the cloud extractor.
     implementation libs.google.cloud.nio
     implementation libs.google.cloud.kms
-    // RedshiftHandle; moves to the Redshift connector module later.
-    implementation libs.aws.java.sdk.redshift
-    implementation libs.aws.java.sdk.cloudwatch
 
     testFixturesApi testFixtures(project(':dumper:lib-common'))
     testFixturesApi libs.junit
