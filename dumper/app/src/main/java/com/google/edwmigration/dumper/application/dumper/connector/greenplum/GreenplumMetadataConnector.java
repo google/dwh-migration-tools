@@ -25,6 +25,7 @@ import com.google.edwmigration.dumper.application.dumper.connector.MetadataConne
 import com.google.edwmigration.dumper.application.dumper.task.DumpMetadataTask;
 import com.google.edwmigration.dumper.application.dumper.task.JdbcSelectTask;
 import com.google.edwmigration.dumper.application.dumper.task.Task;
+import com.google.edwmigration.dumper.application.dumper.task.TaskCategory;
 import com.google.edwmigration.dumper.plugin.ext.jdk.annotation.Description;
 import com.google.edwmigration.dumper.plugin.lib.dumper.spi.GreenplumMetadataDumpFormat;
 import java.util.List;
@@ -57,33 +58,41 @@ public class GreenplumMetadataConnector extends AbstractGreenplumConnector
         new JdbcSelectTask(
             "database.csv",
             "SELECT d.datname as \"Name\", pg_catalog.pg_get_userbyid(d.datdba) as \"Owner\", pg_catalog.pg_encoding_to_char(d.encoding) as \"Encoding\", d.datcollate as \"Collate\", d.datctype as \"Ctype\", pg_catalog.array_to_string(d.datacl, E'\\n') AS \"Access privileges\" FROM pg_catalog.pg_database d ORDER BY 1;"));
-    // \df - old postgresql
-    out.add(
-        new JdbcSelectTask(
-            "functions.csv",
-            "SELECT n.nspname as Schema, p.proname as Name, pg_catalog.pg_get_function_result(p.oid) as ResultType, pg_catalog.pg_get_function_arguments(p.oid) as ArgumentTypes, CASE WHEN p.proisagg THEN 'agg' WHEN p.proiswindow THEN 'window' WHEN p.prorettype = 'pg_catalog.trigger'::pg_catalog.regtype THEN 'trigger' ELSE 'normal' END as Kind FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;"));
-    // \df adapted for pg11: pg_proc.proisagg etc went away.
+    // \df adapted for pg11+: pg_proc.proisagg etc went away.
     // https://www.postgresql.org/docs/11/release-11.html prokind in {w,f,a}
-    out.add(
+    // Try the PG11+ query first (OPTIONAL) and run the pre-PG11 query (REQUIRED) only if it
+    // fails, so neither server version fails a REQUIRED task while real errors still fail the run.
+    JdbcSelectTask functions11Task =
         new JdbcSelectTask(
             "functions-11.csv",
-            "SELECT n.nspname as Schema, p.proname as Name, pg_catalog.pg_get_function_result(p.oid) as ResultType, pg_catalog.pg_get_function_arguments(p.oid) as ArgumentTypes, p.prokind as Kind, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;"));
+            "SELECT n.nspname as Schema, p.proname as Name, pg_catalog.pg_get_function_result(p.oid) as ResultType, pg_catalog.pg_get_function_arguments(p.oid) as ArgumentTypes, p.prokind as Kind, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;",
+            TaskCategory.OPTIONAL);
+    out.add(functions11Task);
+    // \df - pre-PG11 fallback
+    out.add(
+        new JdbcSelectTask(
+                "functions.csv",
+                "SELECT n.nspname as Schema, p.proname as Name, pg_catalog.pg_get_function_result(p.oid) as ResultType, pg_catalog.pg_get_function_arguments(p.oid) as ArgumentTypes, CASE WHEN p.proisagg THEN 'agg' WHEN p.proiswindow THEN 'window' WHEN p.prorettype = 'pg_catalog.trigger'::pg_catalog.regtype THEN 'trigger' ELSE 'normal' END as Kind FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;")
+            .onlyIfFailed(functions11Task));
     // \dT
     out.add(
         new JdbcSelectTask(
             "types.csv",
             "SELECT n.nspname as Schema, pg_catalog.format_type(t.oid, NULL) AS Name, pg_catalog.obj_description(t.oid, 'pg_type') as Description FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE (t.typrelid = 0 OR (SELECT c.relkind = 'c' FROM pg_catalog.pg_class c WHERE c.oid = t.typrelid)) AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_type el WHERE el.oid = t.typelem AND el.typarray = t.oid) AND pg_catalog.pg_type_is_visible(t.oid) ORDER BY 1, 2;"));
-    // \da
-    out.add(
-        new JdbcSelectTask(
-            "aggregates.csv",
-            "SELECT n.nspname as Schema, p.proname AS Name, pg_catalog.format_type(p.prorettype, NULL) AS ResultType, CASE WHEN p.pronargs = 0 THEN CAST('*' AS pg_catalog.text) ELSE pg_catalog.pg_get_function_arguments(p.oid) END AS ArgumentTypes, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE p.proisagg AND pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;"));
-    // \df adapted for pg11: pg_proc.proisagg etc went away.
+    // \da adapted for pg11+: pg_proc.proisagg etc went away.
     // https://www.postgresql.org/docs/11/release-11.html
-    out.add(
+    JdbcSelectTask aggregates11Task =
         new JdbcSelectTask(
             "aggregates-11.csv",
-            "SELECT n.nspname as Schema, p.proname AS Name, pg_catalog.format_type(p.prorettype, NULL) AS ResultType, CASE WHEN p.pronargs = 0 THEN CAST('*' AS pg_catalog.text) ELSE pg_catalog.pg_get_function_arguments(p.oid) END AS ArgumentTypes, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE p.prokind = 'a' AND pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;"));
+            "SELECT n.nspname as Schema, p.proname AS Name, pg_catalog.format_type(p.prorettype, NULL) AS ResultType, CASE WHEN p.pronargs = 0 THEN CAST('*' AS pg_catalog.text) ELSE pg_catalog.pg_get_function_arguments(p.oid) END AS ArgumentTypes, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE p.prokind = 'a' AND pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;",
+            TaskCategory.OPTIONAL);
+    out.add(aggregates11Task);
+    // \da - pre-PG11 fallback
+    out.add(
+        new JdbcSelectTask(
+                "aggregates.csv",
+                "SELECT n.nspname as Schema, p.proname AS Name, pg_catalog.format_type(p.prorettype, NULL) AS ResultType, CASE WHEN p.pronargs = 0 THEN CAST('*' AS pg_catalog.text) ELSE pg_catalog.pg_get_function_arguments(p.oid) END AS ArgumentTypes, pg_catalog.obj_description(p.oid, 'pg_proc') as Description FROM pg_catalog.pg_proc p LEFT JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE p.proisagg AND pg_catalog.pg_function_is_visible(p.oid) ORDER BY 1, 2, 4;")
+            .onlyIfFailed(aggregates11Task));
 
     // \dC
     out.add(
