@@ -68,6 +68,17 @@ dependencies {
     annotationProcessor libs.auto.value
 
     implementation project(':dumper:core')
+    // Connector modules. The rest of the connector families are still in this module.
+    implementation project(':dumper:connector-airflow')
+    implementation project(':dumper:connector-generic')
+    implementation project(':dumper:connector-greenplum')
+    implementation project(':dumper:connector-mysql')
+    implementation project(':dumper:connector-netezza')
+    implementation project(':dumper:connector-oracle')
+    implementation project(':dumper:connector-postgresql')
+    implementation project(':dumper:connector-sqlserver')
+    implementation project(':dumper:connector-teradata')
+    implementation project(':dumper:connector-vertica')
     implementation project(':dumper:lib-common')
     implementation project(':dumper:lib-dumper-spi')
     implementation project(':dumper:lib-ext-bigquery')
