@@ -16,10 +16,14 @@
  */
 package com.google.edwmigration.dumper.application.dumper;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.edwmigration.dumper.application.dumper.connector.Connector;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.ServiceLoader;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -38,10 +42,24 @@ public class ConnectorRepository {
 
   private ConnectorRepository() {
     ImmutableMap.Builder<String, Connector> builder = ImmutableMap.builder();
-    for (Connector connector : ServiceLoader.load(Connector.class)) {
+    for (Connector connector : loadSortedByClassName()) {
       builder.put(connector.getName().toLowerCase(), connector);
     }
     connectors = builder.build();
+  }
+
+  /**
+   * Returns the connectors found by {@link ServiceLoader}, sorted by class name. Connectors can
+   * come from several jars, and the order in which the JVM reads them depends on the classpath.
+   * Sorting keeps the order (e.g. of {@code --help}) the same everywhere; it is the order of a
+   * single service file that AutoService writes.
+   */
+  @VisibleForTesting
+  static List<Connector> loadSortedByClassName() {
+    List<Connector> loaded = new ArrayList<>();
+    ServiceLoader.load(Connector.class).forEach(loaded::add);
+    loaded.sort(Comparator.comparing(connector -> connector.getClass().getName()));
+    return loaded;
   }
 
   ImmutableSet<String> getAllNames() {

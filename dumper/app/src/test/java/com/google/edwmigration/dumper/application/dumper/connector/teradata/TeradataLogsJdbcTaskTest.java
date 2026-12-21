@@ -16,7 +16,7 @@
  */
 package com.google.edwmigration.dumper.application.dumper.connector.teradata;
 
-import static com.google.edwmigration.dumper.application.dumper.test.DumperTestUtils.assertQueryEquals;
+import static com.google.edwmigration.dumper.application.dumper.connector.teradata.TeradataQueryAssertions.assertQueryEquals;
 import static org.junit.Assert.assertEquals;
 
 import com.google.common.collect.ImmutableList;
