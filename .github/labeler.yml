@@ -34,46 +34,47 @@ Dumper CORE:
           - any-glob-to-any-file: 'dumper/**/*.java'
           - all-globs-to-all-files:
               - '!dumper/app/src/*/java/com/google/edwmigration/dumper/application/dumper/connector/*/**/*'
+              - '!dumper/connector-*/**/*'
               - '!dumper/lib-ext-*/**/*.java'
 
 AIRFLOW:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/airflow/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/airflow/**/*'
 
 CLOUDERA:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/cloudera/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/cloudera/**/*'
 
 HIVE:
   - any:
     - changed-files:
       - any-glob-to-any-file:
-        - 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hive/**/*'
+        - 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hive/**/*'
         - 'dumper/lib-ext-hive-metastore/src/main/**/*'
 
 ORACLE:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/oracle/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/oracle/**/*'
 
 REDSHIFT:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/redshift/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/redshift/**/*'
 
 SNOWFLAKE:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/snowflake/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/snowflake/**/*'
 
 TERADATA:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/teradata/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/teradata/**/*'
 
 HADOOP:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hadoop/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hadoop/**/*'
 
 OOZIE:
   - changed-files:
-    - any-glob-to-any-file: 'dumper/app/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hadoop/oozie/**/*'
+    - any-glob-to-any-file: 'dumper/*/src/main/java/com/google/edwmigration/dumper/application/dumper/connector/hadoop/oozie/**/*'
 
 SCRIPTS:
   - changed-files:
