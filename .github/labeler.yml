@@ -33,7 +33,6 @@ Dumper CORE:
       - changed-files:
           - any-glob-to-any-file: 'dumper/**/*.java'
           - all-globs-to-all-files:
-              - '!dumper/app/src/*/java/com/google/edwmigration/dumper/application/dumper/connector/*/**/*'
               - '!dumper/connector-*/**/*'
               - '!dumper/lib-ext-*/**/*.java'
 
