@@ -119,7 +119,7 @@ dependencies {
     implementation(libs.harawata.appdirs) {
         exclude group: "net.java.dev.jna", module: "jna"
     }
-    implementation libs.hikaricp
+    implementation libs.dumper.hikaricp
     implementation libs.rate.limited.logger
     implementation libs.jackson.databind
     implementation libs.jackson.dataformat.yaml

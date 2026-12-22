@@ -60,7 +60,7 @@ dependencies {
         implementation libs.apache.commons.csv
         implementation libs.apache.commons.lang3
         testFixturesImplementation libs.apache.commons.lang3
-        implementation libs.hikaricp
+        implementation libs.dumper.hikaricp
         implementation libs.rate.limited.logger
 
         implementation libs.google.cloud.bigquery
