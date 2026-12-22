@@ -17,10 +17,18 @@
 package com.google.edwmigration.dumper.application.dumper;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 import com.google.common.base.Stopwatch;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -136,5 +144,45 @@ public class TaskLoggingUtilTest {
     assertEquals(false, log.contains("ETA"));
     // Should show percent completed
     assertEquals(true, log.contains("% Completed"));
+  }
+
+  @Test
+  public void testConcurrentRecordAndGetProgressLog_doesNotThrow() throws Exception {
+    int threadCount = 16;
+    int iterationsPerThread = 500;
+    TaskLoggingUtil concurrentUtil = new TaskLoggingUtil(threadCount * iterationsPerThread);
+    ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+    CountDownLatch readyLatch = new CountDownLatch(threadCount);
+    CountDownLatch startGate = new CountDownLatch(1);
+    List<Future<?>> futures = new ArrayList<>();
+    try {
+      for (int threadIndex = 0; threadIndex < threadCount; threadIndex++) {
+        futures.add(
+            executor.submit(
+                () -> {
+                  readyLatch.countDown();
+                  try {
+                    startGate.await();
+                  } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(interrupted);
+                  }
+                  for (int step = 0; step < iterationsPerThread; step++) {
+                    concurrentUtil.recordTaskCompletion();
+                    String progress = concurrentUtil.getProgressLog();
+                    assertTrue(progress.contains("% Completed"));
+                  }
+                }));
+      }
+      assertTrue(readyLatch.await(10, TimeUnit.SECONDS));
+      startGate.countDown();
+      for (Future<?> future : futures) {
+        future.get(30, TimeUnit.SECONDS);
+      }
+      assertEquals(threadCount * iterationsPerThread, concurrentUtil.numberOfCompletedTasks.get());
+      assertEquals(10, concurrentUtil.lastTaskDurations.size());
+    } finally {
+      executor.shutdownNow();
+    }
   }
 }

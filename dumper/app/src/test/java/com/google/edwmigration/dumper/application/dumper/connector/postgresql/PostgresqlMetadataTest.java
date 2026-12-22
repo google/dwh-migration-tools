@@ -16,11 +16,22 @@
  */
 package com.google.edwmigration.dumper.application.dumper.connector.postgresql;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.google.edwmigration.dumper.application.dumper.ConnectorArguments;
 import com.google.edwmigration.dumper.application.dumper.connector.AbstractConnectorExecutionTest;
 import com.google.edwmigration.dumper.application.dumper.connector.MetadataConnector;
 import com.google.edwmigration.dumper.application.dumper.connector.mysql.MysqlMetadataConnectorTest;
+import com.google.edwmigration.dumper.application.dumper.task.Task;
+import com.google.edwmigration.dumper.application.dumper.task.TaskCategory;
+import com.google.edwmigration.dumper.application.dumper.task.TaskSetStateImpl;
+import com.google.edwmigration.dumper.application.dumper.task.TaskState;
 import com.google.edwmigration.dumper.test.TestUtils;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -68,5 +79,50 @@ public class PostgresqlMetadataTest extends AbstractConnectorExecutionTest {
         PG_DUMPER_TEST.getAbsolutePath());
 
     // TODO: load back, and confirm metadata with the content of postgresql.sql
+  }
+
+  @Test
+  public void addTasksTo_guardsPrePg11FunctionsAndAggregatesBehindPg11OptionalTasks()
+      throws Exception {
+    List<Task<?>> tasks = new ArrayList<>();
+    connector.addTasksTo(tasks, new ConnectorArguments("--connector", "postgresql"));
+
+    assertFallbackPair(tasks, "functions-11.csv", "functions.csv");
+    assertFallbackPair(tasks, "aggregates-11.csv", "aggregates.csv");
+  }
+
+  private static void assertFallbackPair(List<Task<?>> tasks, String pg11Path, String legacyPath) {
+    Task<?> pg11Task = findTask(tasks, pg11Path);
+    Task<?> legacyTask = findTask(tasks, legacyPath);
+
+    assertTrue(tasks.indexOf(pg11Task) < tasks.indexOf(legacyTask));
+    assertEquals(TaskCategory.OPTIONAL, pg11Task.getCategory());
+    assertEquals(0, pg11Task.getConditions().length);
+    assertEquals(TaskCategory.REQUIRED, legacyTask.getCategory());
+    assertEquals(1, legacyTask.getConditions().length);
+
+    TaskSetStateImpl pg11SucceededState = new TaskSetStateImpl();
+    pg11SucceededState.setTaskResult(pg11Task, TaskState.SUCCEEDED, null);
+    assertFalse(legacyTask.getConditions()[0].evaluate(pg11SucceededState));
+    pg11SucceededState.setTaskResult(legacyTask, TaskState.SKIPPED, null);
+    assertEquals(0L, pg11SucceededState.getFailedRequiredTaskCount());
+
+    TaskSetStateImpl legacySucceededState = new TaskSetStateImpl();
+    legacySucceededState.setTaskResult(pg11Task, TaskState.FAILED, null);
+    assertTrue(legacyTask.getConditions()[0].evaluate(legacySucceededState));
+    legacySucceededState.setTaskResult(legacyTask, TaskState.SUCCEEDED, null);
+    assertEquals(0L, legacySucceededState.getFailedRequiredTaskCount());
+
+    TaskSetStateImpl bothFailedState = new TaskSetStateImpl();
+    bothFailedState.setTaskResult(pg11Task, TaskState.FAILED, null);
+    bothFailedState.setTaskResult(legacyTask, TaskState.FAILED, null);
+    assertEquals(1L, bothFailedState.getFailedRequiredTaskCount());
+  }
+
+  private static Task<?> findTask(List<Task<?>> tasks, String targetPath) {
+    return tasks.stream()
+        .filter(task -> targetPath.equals(task.getTargetPath()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("Missing task for " + targetPath));
   }
 }
