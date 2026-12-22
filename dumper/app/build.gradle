@@ -298,6 +298,12 @@ cyclonedxBom {
     outputName = "bom"
 }
 
+// The SBOM records the hashes of the dumper's own module jars, but the plugin does not depend on the
+// tasks that build them. Build the runtime classpath first, so that a parallel build always has them.
+tasks.named('cyclonedxBom') {
+    dependsOn configurations.runtimeClasspath
+}
+
 tasks.named('check') {
     dependsOn 'checkLicense', 'printBanner', 'verifyShadowJar'
 }
