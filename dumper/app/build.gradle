@@ -293,6 +293,14 @@ tasks.named('check') {
             .collect { "${it.path}:check" }
 }
 
+// The release build runs `:dumper:app:test`, not `check`. Testing the application also runs the
+// tests of dumper/core and of the connector modules, so that build still tests all of the dumper.
+tasks.named('test') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:test" }
+}
+
 tasks.named('distTar') {
     dependsOn 'installDist'
 }
