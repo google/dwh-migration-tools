@@ -40,9 +40,11 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.google.edwmigration.dumper.application.dumper.MetadataDumperUsageException;
 import com.google.edwmigration.dumper.application.dumper.connector.cloudera.manager.exception.SparkHistoryConnectionException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import javax.net.ssl.SSLException;
 import org.apache.http.client.ClientProtocolException;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -321,5 +323,33 @@ public class ClouderaHttpClientFactoryTest {
         ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", "other.net/.example.com"));
     assertFalse(ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", ""));
     assertFalse(ClouderaHttpClientFactory.isSameHostOrDomain("cm.example.com", null));
+  }
+
+  @Test
+  public void clouderaManagerRequestConfig_default_setsTimeouts() {
+    RequestConfig config =
+        ClouderaHttpClientFactory.clouderaManagerRequestConfig(
+            ClouderaHttpClientFactory.CM_CONNECTION_TIMEOUT_MS,
+            ClouderaHttpClientFactory.CM_SOCKET_TIMEOUT_MS);
+
+    assertEquals(30_000, config.getConnectTimeout());
+    assertEquals(300_000, config.getSocketTimeout());
+    assertTrue(config.isRedirectsEnabled());
+  }
+
+  @Test
+  public void createClouderaManagerClient_serverDoesNotAnswer_timesOut() {
+    server.stubFor(post("/j_spring_security_check").willReturn(ok().withFixedDelay(5000)));
+    server.stubFor(get("/cmf/home").willReturn(ok()));
+
+    assertThrows(
+        SocketTimeoutException.class,
+        () ->
+            ClouderaHttpClientFactory.createClouderaManagerClient(
+                apiUri(),
+                "user",
+                "pass",
+                false,
+                ClouderaHttpClientFactory.clouderaManagerRequestConfig(1000, 500)));
   }
 }
