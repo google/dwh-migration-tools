@@ -25,6 +25,7 @@ buildscript {
 plugins {
     id 'dwh-migration-dumper.java-application-conventions'
     id 'jacoco'
+    id 'jacoco-report-aggregation'
     id 'org.cyclonedx.bom' version '1.10.0'
     alias libs.plugins.shadow
 }
@@ -224,6 +225,22 @@ jacocoTestReport {
             fileTree(dir: it, exclude: '**/dumper/application/**/AutoValue_*')
         }))
     }
+}
+
+// One coverage report for the whole dumper: the tests of every dumper module (app, core and the
+// connector modules) against the classes of every dumper module, as the single app report did before
+// the split. Each module's own jacocoTestReport only counts that module's tests. The lib-* modules
+// were not in the app report and stay out (they are outside com.google.edwmigration.dumper.application).
+tasks.named('testCodeCoverageReport', JacocoReport) {
+    reports {
+        xml.required = true
+        csv.required = false
+    }
+    def aggregatedClassDirectories = files(classDirectories.from.toList())
+    classDirectories.setFrom(aggregatedClassDirectories.asFileTree.matching {
+        include 'com/google/edwmigration/dumper/application/**'
+        exclude '**/dumper/application/**/AutoValue_*'
+    })
 }
 
 startScripts {
