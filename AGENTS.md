@@ -116,12 +116,11 @@ The repository contains CLI tools used for data migrations, where the main one i
 
 - **Build (full build):** `./gradlew build`
 - **Build (no tests):** `./gradlew build -x test`
-- **Build Dumper (full build):** `./gradlew :dumper:app:build`
+- **Build Dumper (full build):** `./gradlew :dumper:app:build` (also runs the checks and tests of `dumper/core` and every `dumper/connector-*` module)
 - **Build Dumper (no tests):** `./gradlew :dumper:app:build -x test`
-- **Format code:** `./gradlew spotlessApply`
-- **Format Dumper code:** `./gradlew :dumper:app:spotlessApply`
-- **Check formatting:** `./gradlew spotlessCheck`
-- **Check Dumper formatting:** `./gradlew :dumper:app:spotlessCheck`
+- **Dumper test coverage (all dumper modules):** `./gradlew :dumper:app:testCodeCoverageReport`
+- **Format code (all modules, including the Dumper's):** `./gradlew spotlessApply`
+- **Check formatting (all modules, including the Dumper's):** `./gradlew spotlessCheck`
 - **Generate Licenses report:** `./gradlew checkLicense`
 
 ## PR & Commit Conventions
