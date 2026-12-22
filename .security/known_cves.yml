@@ -37,6 +37,16 @@
   artifacts:
     - app.jar
     - core.jar
+    - connector-airflow.jar
+    - connector-generic.jar
+    - connector-greenplum.jar
+    - connector-mysql.jar
+    - connector-netezza.jar
+    - connector-oracle.jar
+    - connector-postgresql.jar
+    - connector-sqlserver.jar
+    - connector-teradata.jar
+    - connector-vertica.jar
   advisories:
     - CVE-2025-0982
   justification: >
