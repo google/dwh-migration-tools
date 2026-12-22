@@ -26,12 +26,15 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.concurrent.GuardedBy;
 
 class TaskLoggingUtil {
   private final int TASK_QUEUE_SIZE = 10;
   AtomicInteger numberOfCompletedTasks;
   final int totalNumberOfTasks;
   final Stopwatch stopwatch;
+
+  @GuardedBy("this")
   final Deque<Duration> lastTaskDurations = new ArrayDeque<>(TASK_QUEUE_SIZE);
 
   public TaskLoggingUtil(int totalNumberOfTasks) {
@@ -44,6 +47,7 @@ class TaskLoggingUtil {
     return stopwatch.elapsed().dividedBy(max(1, numberOfCompletedTasks.get()));
   }
 
+  @GuardedBy("this")
   private Duration getAverageTaskDurationFromLatestTasks() {
     if (lastTaskDurations.isEmpty()) {
       return Duration.ZERO;
@@ -53,23 +57,24 @@ class TaskLoggingUtil {
     return total.dividedBy(lastTaskDurations.size());
   }
 
+  @GuardedBy("this")
   private Duration getTaskDuration() {
     return Collections.max(
         Arrays.asList(
             getAverageTaskDurationFromAllTasks(), getAverageTaskDurationFromLatestTasks()));
   }
 
-  public void recordTaskCompletion() {
+  public synchronized void recordTaskCompletion() {
     numberOfCompletedTasks.getAndIncrement();
 
     Duration taskDuration = stopwatch.elapsed();
-    if (lastTaskDurations.size() == TASK_QUEUE_SIZE) {
+    if (lastTaskDurations.size() >= TASK_QUEUE_SIZE) {
       lastTaskDurations.removeFirst();
     }
     lastTaskDurations.addLast(taskDuration);
   }
 
-  public String getProgressLog() {
+  public synchronized String getProgressLog() {
     int completedTasks = numberOfCompletedTasks.get();
 
     Duration averageTimePerTask = getTaskDuration();
