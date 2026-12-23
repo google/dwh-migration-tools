@@ -133,6 +133,7 @@ public class TasksRunner implements TaskRunContextOps {
       if (e instanceof SQLException && e.getCause() instanceof MetadataDumperUsageException)
         throw (MetadataDumperUsageException) e.getCause();
       if (e instanceof IOException // is it a org.apache.hadoop.security.AccessControlException?
+          && e.getMessage() != null
           && e.getMessage().endsWith(ACCESS_CONTROL_EXCEPTION_MSG_SUFFIX)) {
         if (!task.handleException(e))
           logger.warn("Task failed due to access denied: {}: {}", task, e.getMessage());
