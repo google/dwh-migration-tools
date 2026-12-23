@@ -1,0 +1,38 @@
+/*
+ * Copyright 2022 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// For the dumper's modules (dumper/core, dumper/connector-*): resolve every library to the version
+// the distribution ships, i.e. the runtimeClasspath versions in dumper/app/gradle.lockfile. A
+// module's own dependency graph can pick older versions (the grpc and OpenTelemetry overrides are
+// declared in dumper/app), and its tests would then run against libraries that do not ship.
+// The constraints only raise versions of libraries a module already uses; they add none.
+
+def shippedLockfile = rootProject.file('dumper/app/gradle.lockfile')
+if (shippedLockfile.exists()) {
+    def shipped = shippedLockfile.readLines()
+            .findAll { !it.startsWith('#') && it.contains('=') }
+            .findAll { it.split('=', 2)[1].split(',').contains('runtimeClasspath') }
+            .collect { it.split('=', 2)[0] }
+    dependencies {
+        constraints {
+            shipped.each { coordinates ->
+                implementation(coordinates) { because 'the version dumper/app ships' }
+                testFixturesImplementation(coordinates) { because 'the version dumper/app ships' }
+            }
+        }
+    }
+}

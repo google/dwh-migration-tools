@@ -33,14 +33,15 @@
 # an expired rule. Rules have no CVE key, so the PR scan, which reads only the CVE key, ignores them.
 # ===================================================================================================
 
-- false_positive: "app.jar: Google Cloud Application Integration advisory"
+- false_positive: "The Dumper's own jars: Google Cloud Application Integration advisory"
   artifacts:
     - app.jar
+    - core.jar
   advisories:
     - CVE-2025-0982
   justification: >
-    app.jar holds the Dumper's own classes and has no Maven coordinates. Dependency-Check derives the
-    google:application_integration CPE from the words google and application in its package names
+    These jars hold the Dumper's own classes and have no Maven coordinates. Dependency-Check derives the
+    google:application_integration CPE from the words google and application in their package names
     (com.google.edwmigration.dumper.application). CVE-2025-0982 is in the JavaScript Task feature of the
     Google Cloud Application Integration service, which the Dumper does not contain.
   expiration_date: 2027-05-31
