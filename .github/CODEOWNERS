@@ -1,5 +1,16 @@
 # Code owners
+#
+# Interim configuration: list maintainers with write access directly until
+# the @google/dwh-migration-tools-maintainers and @google/dwh-migration-tools-admins
+# GitHub teams are set up.
+#
+# Later rules take precedence over earlier ones for the same path.
 
-# Reviewers for any change in the repository
-* @kaxuna @shevek-google
+# Default owners for any change in the repository
+* @kaxuna @zaldis @kajgol @mshetairy @sayuzbas-google @dominik-klimczak @prescottbreeden
 
+# CI workflows, security policy, and CVE allowlist: repository admins only
+/.github/ @kaxuna @haselbach @paolomorandini @mjquinn-google
+/security/ @kaxuna @haselbach @paolomorandini @mjquinn-google
+/.security/ @kaxuna @haselbach @paolomorandini @mjquinn-google
+/SECURITY.md @kaxuna @haselbach @paolomorandini @mjquinn-google
