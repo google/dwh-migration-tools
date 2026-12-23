@@ -25,6 +25,7 @@ buildscript {
 plugins {
     id 'dwh-migration-dumper.java-application-conventions'
     id 'jacoco'
+    id 'jacoco-report-aggregation'
     id 'org.cyclonedx.bom' version '1.10.0'
     alias libs.plugins.shadow
 }
@@ -66,67 +67,36 @@ dependencies {
 
     annotationProcessor libs.auto.value
 
-    implementation project(':dumper:lib-common')
-    implementation project(':dumper:lib-dumper-spi')
-    implementation project(':dumper:lib-ext-bigquery')
-    implementation project(':dumper:lib-ext-hive-metastore')
-
-    implementation libs.guava
-    implementation libs.jopt.simple
-    implementation libs.jdiagnostics
-    implementation libs.commons.io
-    implementation libs.apache.avro
-    implementation libs.apache.commons.csv
-    implementation libs.apache.commons.lang3
-    implementation (libs.hadoop.common) {
-        // *-over-slf4j bridges used
-        exclude group: "ch.qos.reload4j", module: "reload4j"
-        exclude group: "org.slf4j", module: "slf4j-reload4j"
-        exclude group: "org.bouncycastle", module: "bcprov-jdk15on" // We use 18, which is the latest and support JDK 1.8+
-        exclude group: "javax.servlet.jsp", module: "jsp-api"
-        // Only used by Hadoop's embedded HTTP servers, which the dumper never starts.
-        exclude group: "org.eclipse.jetty"
-    }
-    //Overrides for hadoop-common transient deps
-    implementation libs.netty.handler // explicit version for vulnerabilities update
-    implementation libs.netty.transport.native.epoll // explicit version for vulnerabilities update
-    implementation libs.dnsjava // explicit version for vulnerabilities update
-    implementation libs.nimbus.jose.jwt // explicit version for vulnerabilities update
-    implementation libs.zookeeper // explicit version for vulnerabilities update
-    implementation libs.common.configuration2 // explicit version for vulnerabilities update
-    implementation libs.bouncycastle // explicit version for vulnerabilities update
-    implementation libs.snappy.java // explicit version for vulnerabilities update
-    implementation libs.hadoop.shaded.guava // explicit version for vulnerabilities update
+    // The dumper's code: core and one module per connector family. The distribution ships all
+    // of them; connectors are found through ServiceLoader.
+    implementation project(':dumper:core')
+    implementation project(':dumper:connector-airflow')
+    implementation project(':dumper:connector-bigquery')
+    implementation project(':dumper:connector-cloudera')
+    implementation project(':dumper:connector-databricks')
+    implementation project(':dumper:connector-generic')
+    implementation project(':dumper:connector-greenplum')
+    implementation project(':dumper:connector-hadoop')
+    implementation project(':dumper:connector-hdfs')
+    implementation project(':dumper:connector-hive')
+    implementation project(':dumper:connector-mysql')
+    implementation project(':dumper:connector-netezza')
+    implementation project(':dumper:connector-oracle')
+    implementation project(':dumper:connector-postgresql')
+    implementation project(':dumper:connector-ranger')
+    implementation project(':dumper:connector-redshift')
+    implementation project(':dumper:connector-snowflake')
+    implementation project(':dumper:connector-sqlserver')
+    implementation project(':dumper:connector-teradata')
+    implementation project(':dumper:connector-vertica')
 
     constraints {
-        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
-        // so writing the lockfile again lowered them.
-        implementation(libs.woodstox.core) {
-            because 'hadoop-common asks for 5.4.0'
-        }
-        implementation(libs.stax2.api) {
-            because 'hadoop-common asks for 4.2.1'
-        }
-        implementation(libs.re2j) {
-            because 'hadoop-common asks for 1.1; the Google Cloud clients ask for 1.8 at runtime only'
-        }
         implementation(libs.auto.value.annotations) {
             because 'the Google Cloud clients ask for 1.11.0 at runtime; compileOnly uses this version'
         }
     }
 
-    implementation libs.hadoop.hdfs.client
-    implementation(libs.harawata.appdirs) {
-        exclude group: "net.java.dev.jna", module: "jna"
-    }
-    implementation libs.dumper.hikaricp
-    implementation libs.rate.limited.logger
-    implementation libs.jackson.databind
-    implementation libs.jackson.dataformat.yaml
-    implementation libs.jackson.datatype.guava
-    implementation libs.google.cloud.bigquery
-
-    //Overrides for google-cloud-bigquery transient deps
+    //Overrides for the Google Cloud clients' transient deps (dumper/core and connector-bigquery)
     implementation platform(libs.opentelemetry.bom) // align transitive opentelemetry modules for vulnerabilities update
     runtimeOnly libs.opentelemetry.api.incubator // not in the BOM; must match the SDK version
     implementation libs.grpc.netty.shaded // explicit version for vulnerabilities update
@@ -140,60 +110,14 @@ dependencies {
     implementation libs.grpc.bom // explicit version for vulnerabilities update
     implementation libs.org.json // explicit version for vulnerabilities update
 
-    implementation libs.google.cloud.nio
-    implementation libs.google.cloud.kms
-    implementation libs.httpclient5
-    implementation libs.databricks.sdk
-    implementation libs.aws.java.sdk.redshift
-    implementation libs.aws.java.sdk.redshiftserverless
-    implementation libs.aws.java.sdk.cloudwatch
-    implementation(libs.oozie.client) {
-        exclude group: 'javax.jms', module: 'jms'
-        exclude group: 'junit', module: 'junit'
-        exclude group: 'guru.nidi', module: 'graphviz-java'
-
-        //Not used and has LGPLv3 transient deps
-        exclude group: 'org.apache.oozie', module: 'oozie-fluent-job-api'
-    }
-
-    //Overrides for oozie-client transient deps
-    implementation libs.xerces // explicit version for vulnerabilities update
-
-    implementation libs.hadoop.auth
-
     // `implementation` scope is used because some of our dependencies
     // have log libraries in this scope as transient dependencies
     implementation libs.logback.classic
     implementation libs.jcl.over.slf4j
 
-    implementation libs.async.profiler
-
-    runtimeOnly libs.databricks.jdbc
-    runtimeOnly libs.postgresql
-    runtimeOnly libs.snowflake.jdbc
-    runtimeOnly libs.redshift.jdbc
-    // JNA is required for the Snowflake MFA caching mechanism
-    runtimeOnly libs.jna
-
-    testFixturesApi testFixtures(project(':dumper:lib-common'))
-
-    testImplementation libs.sqlite.jdbc
-    testImplementation libs.postgresql
-    testImplementation libs.system.rules
-    testImplementation libs.joda.time
-    testImplementation libs.mockito.core
-    testImplementation libs.mockito.inline
-    testImplementation libs.mockito.junit.jupiter
-    testImplementation libs.junit
-    testImplementation libs.wiremock
-
-    // Test Hive 3.1.2
-    testImplementation project(path: ':dumper:lib-ext-hive-metastore', configuration: 'shadow')
-    // Excluded during shadowJar step, same versions as exclusions
-    testRuntimeOnly libs.datanucleus.api.jdo
-    testRuntimeOnly libs.datanucleus.core
-    testRuntimeOnly libs.datanucleus.javax.jdo
-    testRuntimeOnly libs.datanucleus.rdbms
+    // ConnectorTest, AbstractJdbcConnectorTest, ConnectorArgumentsTest, MetadataDumperTest and
+    // PropertyParserTest need the connectors at compile or run time.
+    testImplementation testFixtures(project(':dumper:core'))
 
     sources "org.slf4j:jcl-over-slf4j:${libs.versions.jcl.over.slf4j.get()}:sources"
     sources "ch.qos.logback:logback-classic:${libs.versions.logback.get()}:sources"
@@ -222,6 +146,22 @@ jacocoTestReport {
             fileTree(dir: it, exclude: '**/dumper/application/**/AutoValue_*')
         }))
     }
+}
+
+// One coverage report for the whole dumper: the tests of every dumper module (app, core and the
+// connector modules) against the classes of every dumper module, as the single app report did before
+// the split. Each module's own jacocoTestReport only counts that module's tests. The lib-* modules
+// were not in the app report and stay out (they are outside com.google.edwmigration.dumper.application).
+tasks.named('testCodeCoverageReport', JacocoReport) {
+    reports {
+        xml.required = true
+        csv.required = false
+    }
+    def aggregatedClassDirectories = files(classDirectories.from.toList())
+    classDirectories.setFrom(aggregatedClassDirectories.asFileTree.matching {
+        include 'com/google/edwmigration/dumper/application/**'
+        exclude '**/dumper/application/**/AutoValue_*'
+    })
 }
 
 startScripts {
@@ -279,8 +219,30 @@ cyclonedxBom {
     outputName = "bom"
 }
 
+// The SBOM records the hashes of the dumper's own module jars, but the plugin does not depend on the
+// tasks that build them. Build the runtime classpath first, so that a parallel build always has them.
+tasks.named('cyclonedxBom') {
+    dependsOn configurations.runtimeClasspath
+}
+
 tasks.named('check') {
     dependsOn 'checkLicense', 'printBanner', 'verifyShadowJar'
+}
+
+// The dumper's code lives in several modules. Checking the application checks all of them, so CI's
+// `:dumper:app:build` also runs the tests of dumper/core and of the connector modules.
+tasks.named('check') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:check" }
+}
+
+// The release build runs `:dumper:app:test`, not `check`. Testing the application also runs the
+// tests of dumper/core and of the connector modules, so that build still tests all of the dumper.
+tasks.named('test') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:test" }
 }
 
 tasks.named('distTar') {
@@ -321,7 +283,7 @@ tasks.register('copyGceLauncher', Copy) {
 }
 
 tasks.register("printBanner") {
-    File bannerFile = file('src/main/resources/banner/banner.txt')
+    File bannerFile = project(':dumper:core').file('src/main/resources/banner/banner.txt')
     if (bannerFile.exists()) {
         bannerFile.readLines().forEach {println it}
     } else {

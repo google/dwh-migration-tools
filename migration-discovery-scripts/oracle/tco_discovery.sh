@@ -14,7 +14,7 @@ DISCOVERY_SQLS=(
     "awr/sys-metric-history.sql"        # CDB_HIST_SYSMETRIC_HISTORY - historical system statistics like CPU usage
     "awr/segment-stats.sql"             # CDB_HIST_SEG_STAT - historical segment statistics
 )
-DISCOVERY_SQL_DIR="$(dirname "$0")/../../dumper/app/src/main/resources/oracle-stats/cdb"
+DISCOVERY_SQL_DIR="$(dirname "$0")/../../dumper/connector-oracle/src/main/resources/oracle-stats/cdb"
 TMP_QUERY_FILE=".query.sql"
 EXPORT_SCRIPT="export.sql"
 mkdir -p "$OUTPUT_DIR"

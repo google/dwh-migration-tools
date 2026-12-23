@@ -42,14 +42,14 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Tests report
-        run: ./gradlew :dumper:app:jacocoTestReport
+        run: ./gradlew :dumper:app:testCodeCoverageReport
 
       - name: Add coverage JaCoCo report to PR
         id: jacoco
         uses: madrapps/jacoco-report@50d3aff4548aa991e6753342d9ba291084e63848 # v1.7.2
         if: github.event_name == 'pull_request'
         with:
-          paths: ${{ github.workspace }}/dumper/app/build/reports/jacoco/test/jacocoTestReport.xml
+          paths: ${{ github.workspace }}/dumper/app/build/reports/jacoco/testCodeCoverageReport/testCodeCoverageReport.xml
           token: ${{ secrets.GITHUB_TOKEN }}
           min-coverage-overall: 50
           min-coverage-changed-files: 50
@@ -61,4 +61,4 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jacoco-html-report
-          path: ${{ github.workspace }}/dumper/app/build/reports/jacoco/test/html/
+          path: ${{ github.workspace }}/dumper/app/build/reports/jacoco/testCodeCoverageReport/html/

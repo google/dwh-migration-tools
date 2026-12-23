@@ -1,0 +1,97 @@
+/*
+ * Copyright 2022-2025 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+plugins {
+    id 'dwh-migration-dumper.java-library-conventions'
+    id 'dwh-migration-dumper.shipped-versions'
+    id 'jacoco'
+}
+
+// The dumper's shared code: CLI, connector SPI and repository, task runner, CSV and ZIP output,
+// handles, telemetry and the cloud extractor. Each connector family has its own
+// dumper/connector-<family> module.
+
+apply plugin: 'com.adarshr.test-logger'
+
+configurations {
+    configureEach {
+        exclude group: "ch.qos.reload4j", module: "reload4j"
+        exclude group: "org.slf4j", module: "slf4j-reload4j"
+        exclude group: 'org.slf4j', module: 'slf4j-simple'
+        exclude group: 'io.grpc', module: 'grpc-xds'
+        exclude group: 'io.grpc', module: 'grpc-googleapis'
+    }
+}
+
+dependencies {
+    // Types that connector modules see in core's API.
+    api project(':dumper:lib-common')
+    api project(':dumper:lib-dumper-spi')
+    api libs.guava
+    api libs.jopt.simple
+    api libs.apache.commons.csv
+    api libs.apache.commons.lang3
+    api libs.commons.io
+    api libs.dumper.hikaricp
+    api libs.jackson.databind
+    api libs.jackson.dataformat.yaml
+
+    implementation libs.jackson.datatype.jsr310
+
+    implementation libs.jdiagnostics
+    implementation libs.rate.limited.logger
+    implementation(libs.harawata.appdirs) {
+        exclude group: "net.java.dev.jna", module: "jna"
+    }
+    implementation libs.async.profiler
+    implementation libs.httpclient5
+    // gs:// output and the cloud extractor.
+    implementation libs.google.cloud.nio
+    implementation libs.google.cloud.kms
+
+    testFixturesApi testFixtures(project(':dumper:lib-common'))
+    testFixturesApi libs.junit
+    testFixturesImplementation libs.sqlite.jdbc
+
+    testImplementation libs.sqlite.jdbc
+    testImplementation libs.postgresql
+    testImplementation libs.system.rules
+    testImplementation libs.mockito.core
+    testImplementation libs.mockito.inline
+    testImplementation libs.junit
+    testImplementation libs.wiremock
+    testRuntimeOnly libs.logback.classic
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+jacoco {
+    toolVersion = "0.8.11"
+}
+
+test {
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        csv.required = false
+    }
+}

@@ -1,0 +1,105 @@
+/*
+ * Copyright 2022-2025 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+plugins {
+    id 'dwh-migration-dumper.java-library-conventions'
+    id 'dwh-migration-dumper.shipped-versions'
+    id 'jacoco'
+}
+
+// HDFS connector.
+
+apply plugin: 'com.adarshr.test-logger'
+
+configurations {
+    configureEach {
+        // The same logging and gRPC exclusions as dumper/app.
+        exclude group: "ch.qos.reload4j", module: "reload4j"
+        exclude group: "org.slf4j", module: "slf4j-reload4j"
+        exclude group: 'org.slf4j', module: 'slf4j-simple'
+        exclude group: 'io.grpc', module: 'grpc-xds'
+        exclude group: 'io.grpc', module: 'grpc-googleapis'
+
+        // hadoop-auth pins Apache Kerby 2.0.3 (CVE-2026-57914). Same rule as dumper/app.
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.apache.kerby') {
+                details.useVersion(libs.versions.kerby.get())
+                details.because('CVE-2026-57914: hadoop-auth pins kerby 2.0.3')
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation project(':dumper:core')
+    implementation (libs.hadoop.common) {
+        // *-over-slf4j bridges used
+        exclude group: "ch.qos.reload4j", module: "reload4j"
+        exclude group: "org.slf4j", module: "slf4j-reload4j"
+        exclude group: "org.bouncycastle", module: "bcprov-jdk15on" // We use 18, which is the latest and support JDK 1.8+
+        exclude group: "javax.servlet.jsp", module: "jsp-api"
+        // Only used by Hadoop's embedded HTTP servers, which the dumper never starts.
+        exclude group: "org.eclipse.jetty"
+    }
+    implementation libs.hadoop.hdfs.client
+    implementation libs.apache.avro
+    //Overrides for hadoop-common transient deps
+    implementation libs.netty.handler // explicit version for vulnerabilities update
+    implementation libs.netty.transport.native.epoll // explicit version for vulnerabilities update
+    implementation libs.dnsjava // explicit version for vulnerabilities update
+    implementation libs.nimbus.jose.jwt // explicit version for vulnerabilities update
+    implementation libs.zookeeper // explicit version for vulnerabilities update
+    implementation libs.common.configuration2 // explicit version for vulnerabilities update
+    implementation libs.bouncycastle // explicit version for vulnerabilities update
+    implementation libs.snappy.java // explicit version for vulnerabilities update
+    implementation libs.hadoop.shaded.guava // explicit version for vulnerabilities update
+
+    constraints {
+        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
+        // so writing the lockfile again lowered them.
+        implementation(libs.woodstox.core) {
+            because 'hadoop-common asks for 5.4.0'
+        }
+        implementation(libs.stax2.api) {
+            because 'hadoop-common asks for 4.2.1'
+        }
+        implementation(libs.re2j) {
+            because 'hadoop-common asks for 1.1; the Google Cloud clients ask for 1.8 at runtime only'
+        }
+    }
+
+    testImplementation testFixtures(project(':dumper:core'))
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+jacoco {
+    toolVersion = "0.8.11"
+}
+
+test {
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        csv.required = false
+    }
+}
