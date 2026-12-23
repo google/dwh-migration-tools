@@ -42,28 +42,22 @@ configurations {
 }
 
 dependencies {
-    // The dumper's code: core and one module per connector family. The distribution ships all
-    // of them; connectors are found through ServiceLoader.
+    // The dumper's code: core and the connector modules (pure-JDBC connectors share
+    // connector-jdbc-small). The distribution ships all of them; connectors are found through
+    // ServiceLoader.
     implementation project(':dumper:core')
-    implementation project(':dumper:connector-airflow')
     implementation project(':dumper:connector-bigquery')
     implementation project(':dumper:connector-cloudera')
     implementation project(':dumper:connector-databricks')
-    implementation project(':dumper:connector-generic')
-    implementation project(':dumper:connector-greenplum')
     implementation project(':dumper:connector-hadoop')
     implementation project(':dumper:connector-hdfs')
     implementation project(':dumper:connector-hive')
-    implementation project(':dumper:connector-mysql')
-    implementation project(':dumper:connector-netezza')
+    implementation project(':dumper:connector-jdbc-small')
     implementation project(':dumper:connector-oracle')
-    implementation project(':dumper:connector-postgresql')
     implementation project(':dumper:connector-ranger')
     implementation project(':dumper:connector-redshift')
     implementation project(':dumper:connector-snowflake')
-    implementation project(':dumper:connector-sqlserver')
     implementation project(':dumper:connector-teradata')
-    implementation project(':dumper:connector-vertica')
 
     runtimeOnly libs.opentelemetry.api.incubator // not in the BOM; must match the SDK version
 
