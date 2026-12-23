@@ -25,6 +25,7 @@ buildscript {
 plugins {
     id 'dwh-migration-dumper.java-application-conventions'
     id 'jacoco'
+    id 'jacoco-report-aggregation'
     id 'org.cyclonedx.bom' version '1.10.0'
     alias libs.plugins.shadow
 }
@@ -66,6 +67,18 @@ dependencies {
 
     annotationProcessor libs.auto.value
 
+    implementation project(':dumper:core')
+    // Connector modules. The rest of the connector families are still in this module.
+    implementation project(':dumper:connector-airflow')
+    implementation project(':dumper:connector-generic')
+    implementation project(':dumper:connector-greenplum')
+    implementation project(':dumper:connector-mysql')
+    implementation project(':dumper:connector-netezza')
+    implementation project(':dumper:connector-oracle')
+    implementation project(':dumper:connector-postgresql')
+    implementation project(':dumper:connector-sqlserver')
+    implementation project(':dumper:connector-teradata')
+    implementation project(':dumper:connector-vertica')
     implementation project(':dumper:lib-common')
     implementation project(':dumper:lib-dumper-spi')
     implementation project(':dumper:lib-ext-bigquery')
@@ -176,6 +189,7 @@ dependencies {
     runtimeOnly libs.jna
 
     testFixturesApi testFixtures(project(':dumper:lib-common'))
+    testImplementation testFixtures(project(':dumper:core'))
 
     testImplementation libs.sqlite.jdbc
     testImplementation libs.postgresql
@@ -222,6 +236,22 @@ jacocoTestReport {
             fileTree(dir: it, exclude: '**/dumper/application/**/AutoValue_*')
         }))
     }
+}
+
+// One coverage report for the whole dumper: the tests of every dumper module (app, core and the
+// connector modules) against the classes of every dumper module, as the single app report did before
+// the split. Each module's own jacocoTestReport only counts that module's tests. The lib-* modules
+// were not in the app report and stay out (they are outside com.google.edwmigration.dumper.application).
+tasks.named('testCodeCoverageReport', JacocoReport) {
+    reports {
+        xml.required = true
+        csv.required = false
+    }
+    def aggregatedClassDirectories = files(classDirectories.from.toList())
+    classDirectories.setFrom(aggregatedClassDirectories.asFileTree.matching {
+        include 'com/google/edwmigration/dumper/application/**'
+        exclude '**/dumper/application/**/AutoValue_*'
+    })
 }
 
 startScripts {
@@ -279,8 +309,30 @@ cyclonedxBom {
     outputName = "bom"
 }
 
+// The SBOM records the hashes of the dumper's own module jars, but the plugin does not depend on the
+// tasks that build them. Build the runtime classpath first, so that a parallel build always has them.
+tasks.named('cyclonedxBom') {
+    dependsOn configurations.runtimeClasspath
+}
+
 tasks.named('check') {
     dependsOn 'checkLicense', 'printBanner', 'verifyShadowJar'
+}
+
+// The dumper's code lives in several modules. Checking the application checks all of them, so CI's
+// `:dumper:app:build` also runs the tests of dumper/core and of the connector modules.
+tasks.named('check') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:check" }
+}
+
+// The release build runs `:dumper:app:test`, not `check`. Testing the application also runs the
+// tests of dumper/core and of the connector modules, so that build still tests all of the dumper.
+tasks.named('test') {
+    dependsOn rootProject.subprojects
+            .findAll { it.path == ':dumper:core' || it.path.startsWith(':dumper:connector-') }
+            .collect { "${it.path}:test" }
 }
 
 tasks.named('distTar') {
@@ -321,7 +373,7 @@ tasks.register('copyGceLauncher', Copy) {
 }
 
 tasks.register("printBanner") {
-    File bannerFile = file('src/main/resources/banner/banner.txt')
+    File bannerFile = project(':dumper:core').file('src/main/resources/banner/banner.txt')
     if (bannerFile.exists()) {
         bannerFile.readLines().forEach {println it}
     } else {

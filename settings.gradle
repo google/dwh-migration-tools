@@ -19,5 +19,16 @@ include(
 	':dumper:lib-dumper-spi',
 	':dumper:lib-ext-bigquery',
 	':dumper:lib-ext-hive-metastore',
+	':dumper:core',
+	':dumper:connector-airflow',
+	':dumper:connector-generic',
+	':dumper:connector-greenplum',
+	':dumper:connector-mysql',
+	':dumper:connector-netezza',
+	':dumper:connector-oracle',
+	':dumper:connector-postgresql',
+	':dumper:connector-sqlserver',
+	':dumper:connector-teradata',
+	':dumper:connector-vertica',
 	':dumper:app'
 )
