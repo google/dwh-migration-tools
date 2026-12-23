@@ -44,3 +44,5 @@ The script's behavior can be customized by modifying the variables within the sc
 ## 📂 Output
 
 Upon successful execution, the script creates the specified OUTPUT_DIR (e.g., ./out) and populates it with a series of CSV files. Each file is named after the corresponding SQL script and contains the data captured from the database.
+
+If a query fails, the script prints an error for it and exits with code 1. Results from the queries that worked are still packaged into the ZIP file. If every query fails, no ZIP file is written.

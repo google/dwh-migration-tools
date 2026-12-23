@@ -37,6 +37,10 @@ distributions {
                 from("migration-discovery-scripts")
                 exclude "**/out/**", "**/*.zip"
             }
+
+            into("migration-discovery-scripts/oracle/sql") {
+                from("dumper/app/src/main/resources/oracle-stats/cdb")
+            }
         }
     }
 }
