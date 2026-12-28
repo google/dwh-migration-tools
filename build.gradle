@@ -19,6 +19,8 @@ if (project.hasProperty('release') || project.hasProperty('ci') || project.hasPr
     }
 }
 
+def oracleStatsSqlDir = layout.projectDirectory.dir("dumper/app/src/main/resources/oracle-stats/cdb")
+
 distributions {
     published {
         distributionBaseName = "dwh-migration-tools"
@@ -37,6 +39,31 @@ distributions {
                 from("migration-discovery-scripts")
                 exclude "**/out/**", "**/*.zip"
             }
+
+            into("migration-discovery-scripts/oracle/sql") {
+                from(oracleStatsSqlDir)
+            }
+        }
+    }
+}
+
+File oracleStatsSqlPath = oracleStatsSqlDir.asFile
+tasks.matching { it.name in ['publishedDistZip', 'publishedDistTar', 'installPublishedDist'] }.configureEach {
+    doFirst {
+        if (!oracleStatsSqlPath.isDirectory()) {
+            throw new GradleException("Expected Oracle SQL directory does not exist: ${oracleStatsSqlPath}")
+        }
+        boolean hasSqlFile
+        def stream = java.nio.file.Files.walk(oracleStatsSqlPath.toPath())
+        try {
+            hasSqlFile = stream.anyMatch { p ->
+                java.nio.file.Files.isRegularFile(p) && p.fileName.toString().endsWith('.sql')
+            }
+        } finally {
+            stream.close()
+        }
+        if (!hasSqlFile) {
+            throw new GradleException("Expected Oracle SQL directory contains no .sql files: ${oracleStatsSqlPath}")
         }
     }
 }

@@ -43,4 +43,8 @@ The script's behavior can be customized by modifying the variables within the sc
 
 ## 📂 Output
 
+Before running the queries, the script runs a single pre-flight connection check (`SELECT 1 FROM DUAL`). If authentication or connectivity fails, it prints the SQL*Plus error to stderr and exits with code 1 without creating a ZIP file.
+
 Upon successful execution, the script creates the specified OUTPUT_DIR (e.g., ./out) and populates it with a series of CSV files. Each file is named after the corresponding SQL script and contains the data captured from the database.
+
+If a query fails, the script prints an error and the tail of the query's spooled output to stderr before removing the failed CSV, and exits with code 1. Results from the queries that worked are still packaged into the ZIP file. If every query fails, no ZIP file is written.
