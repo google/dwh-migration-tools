@@ -21,3 +21,5 @@ include(
 	':dumper:lib-ext-hive-metastore',
 	':dumper:app'
 )
+
+include(':permissions-migration:app')
