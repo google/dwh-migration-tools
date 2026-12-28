@@ -42,6 +42,9 @@ dependencies {
     constraints {
         // Define dependency versions as constraints
         implementation libs.guava
+        annotationProcessor libs.guava
+        testAnnotationProcessor libs.guava
+        testFixturesAnnotationProcessor libs.guava
         testFixturesImplementation libs.guava
         implementation libs.jackson.databind
         implementation libs.jackson.dataformat.yaml
@@ -52,7 +55,6 @@ dependencies {
         implementation libs.apache.commons.csv
         implementation libs.apache.commons.lang3
         testFixturesImplementation libs.apache.commons.lang3
-        implementation libs.hikaricp
         implementation libs.rate.limited.logger
 
         implementation libs.google.cloud.bigquery
@@ -109,8 +111,13 @@ dependencies {
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Compile against the Java 11 API even when a newer JDK runs the build.
+    options.release = 11
 }
 
 tasks.named('test') {

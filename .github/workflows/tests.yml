@@ -53,3 +53,6 @@ jobs:
     
     - name: Test Dumper
       run: ./gradlew -Pci -Pjdk11 :dumper:app:build --stacktrace
+
+    - name: Test Permissions migration
+      run: ./gradlew -Pci -Pjdk11 :permissions-migration:app:build --stacktrace

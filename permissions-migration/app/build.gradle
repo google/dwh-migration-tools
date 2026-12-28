@@ -44,6 +44,10 @@ configurations {
 
 dependencies {
     implementation libs.guava
+    implementation platform(libs.grpc.bom)
+    implementation platform(libs.netty.bom)
+    implementation platform(libs.opentelemetry.bom)
+    implementation libs.org.json
     implementation libs.jackson.databind
     implementation libs.jackson.datatype.jsr310
     implementation libs.jackson.dataformat.csv
@@ -54,7 +58,8 @@ dependencies {
     implementation libs.google.cloud.storage
     implementation libs.google.cloud.storage.control
     implementation libs.google.cloud.nio
-    implementation libs.protobuf.java
+    implementation libs.dumper.protobuf.java
+    implementation libs.dumper.protobuf.java.util
     implementation libs.re2j
     implementation libs.snakeyaml
     implementation(libs.cel) {
@@ -170,4 +175,8 @@ distributions {
 
 test {
     useJUnitPlatform()
+}
+
+dependencyLocking {
+    lockAllConfigurations()
 }
