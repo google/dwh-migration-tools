@@ -42,6 +42,23 @@ configurations {
         exclude group: 'net.jcip', module: 'jcip-annotations'   // In google-findbugs-annotations.
         exclude group: 'org.springframework', module: 'spring-jcl'  // In jcl-over-slf4j
         exclude group: 'commons-logging'    // Replaced by jcl-over-slf4j
+        // *-over-slf4j bridges used
+        exclude group: 'ch.qos.reload4j', module: 'reload4j'
+        exclude group: 'org.slf4j', module: 'slf4j-reload4j'
+        // We use logback-classic instead of simple
+        exclude group: 'org.slf4j', module: 'slf4j-simple'
+        // DirectPath xDS routing is unused; grpc-xds >= 1.83 pulls in CEL and protobuf-java 4.x
+        exclude group: 'io.grpc', module: 'grpc-xds'
+        exclude group: 'io.grpc', module: 'grpc-googleapis'
+
+        // hadoop-auth pins Apache Kerby 2.0.3 (CVE-2026-57914). Kerby has no BOM and
+        // Hadoop pulls seven modules, so align the whole group instead of pinning each.
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.apache.kerby') {
+                details.useVersion(libs.versions.kerby.get())
+                details.because('CVE-2026-57914: hadoop-auth pins kerby 2.0.3')
+            }
+        }
     }
 }
 
@@ -85,11 +102,36 @@ dependencies {
         testImplementation libs.postgresql
         testImplementation libs.joda.time
 
+        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
+        // so writing the lockfile again lowered them.
+        implementation(libs.woodstox.core) {
+            because 'hadoop-common asks for 5.4.0'
+        }
+        implementation(libs.stax2.api) {
+            because 'hadoop-common asks for 4.2.1'
+        }
+        implementation(libs.re2j) {
+            because 'hadoop-common asks for 1.1; the Google Cloud clients ask for 1.8 at runtime only'
+        }
+        implementation(libs.auto.value.annotations) {
+            because 'the Google Cloud clients ask for 1.11.0 at runtime; compileOnly uses this version'
+        }
+
         // Versions of libraries that come in through the Google Cloud clients
         implementation libs.dumper.google.cloud.storage
         implementation libs.dumper.protobuf.java
         implementation libs.dumper.protobuf.java.util
         implementation libs.conscrypt.openjdk.uber
+        implementation libs.grpc.netty.shaded
+        implementation libs.grpc.protobuf
+        implementation libs.grpc.stub
+        implementation libs.grpc.auth
+        implementation libs.grpc.opentelemetry
+        implementation libs.grpc.services
+        implementation libs.grpc.rls
+        implementation libs.grpc.bom
+        implementation libs.org.json
+        runtimeOnly libs.opentelemetry.api.incubator
     }
 
     implementation libs.slf4j.api

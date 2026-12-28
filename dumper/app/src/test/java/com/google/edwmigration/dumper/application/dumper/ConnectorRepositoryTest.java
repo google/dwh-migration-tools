@@ -31,9 +31,9 @@ import org.junit.runners.JUnit4;
 public class ConnectorRepositoryTest {
 
   @Test
-  public void loadSortedByClassName_isSortedByClassName() {
+  public void getAllConnectors_isSortedByClassName() {
     List<String> classNames =
-        ConnectorRepository.loadSortedByClassName().stream()
+        ConnectorRepository.getInstance().getAllConnectors().stream()
             .map(connector -> connector.getClass().getName())
             .collect(Collectors.toList());
 
@@ -42,12 +42,11 @@ public class ConnectorRepositoryTest {
   }
 
   @Test
-  public void getAllConnectors_followsClassNameOrder() {
+  public void getAllNames_followsConnectorOrder() {
     List<String> expected =
-        ConnectorRepository.loadSortedByClassName().stream()
+        ConnectorRepository.getInstance().getAllConnectors().stream()
             .map(Connector::getName)
             .map(String::toLowerCase)
-            .distinct()
             .collect(Collectors.toList());
 
     assertEquals(expected, ConnectorRepository.getInstance().getAllNames().asList());

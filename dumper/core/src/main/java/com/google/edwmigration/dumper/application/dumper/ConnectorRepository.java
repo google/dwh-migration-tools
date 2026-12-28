@@ -41,25 +41,30 @@ public class ConnectorRepository {
   private final ImmutableMap<String, Connector> connectors;
 
   private ConnectorRepository() {
+    this(ServiceLoader.load(Connector.class));
+  }
+
+  @VisibleForTesting
+  ConnectorRepository(Iterable<Connector> discovered) {
     ImmutableMap.Builder<String, Connector> builder = ImmutableMap.builder();
-    for (Connector connector : loadSortedByClassName()) {
+    for (Connector connector : sortByClassName(discovered)) {
       builder.put(connector.getName().toLowerCase(), connector);
     }
     connectors = builder.build();
   }
 
   /**
-   * Returns the connectors found by {@link ServiceLoader}, sorted by class name. Connectors can
+   * Returns {@code discovered} sorted by class name. Connectors loaded by {@link ServiceLoader} can
    * come from several jars, and the order in which the JVM reads them depends on the classpath.
    * Sorting keeps the order (e.g. of {@code --help}) the same everywhere; it is the order of a
    * single service file that AutoService writes.
    */
   @VisibleForTesting
-  static List<Connector> loadSortedByClassName() {
-    List<Connector> loaded = new ArrayList<>();
-    ServiceLoader.load(Connector.class).forEach(loaded::add);
-    loaded.sort(Comparator.comparing(connector -> connector.getClass().getName()));
-    return loaded;
+  static List<Connector> sortByClassName(Iterable<Connector> discovered) {
+    List<Connector> sorted = new ArrayList<>();
+    discovered.forEach(sorted::add);
+    sorted.sort(Comparator.comparing(connector -> connector.getClass().getName()));
+    return sorted;
   }
 
   ImmutableSet<String> getAllNames() {

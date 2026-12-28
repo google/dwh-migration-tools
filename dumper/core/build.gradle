@@ -16,6 +16,7 @@
  */
 plugins {
     id 'dwh-migration-dumper.java-library-conventions'
+    id 'dwh-migration-dumper.google-cloud-conventions'
     id 'dwh-migration-dumper.shipped-versions'
     id 'jacoco'
 }
@@ -25,16 +26,6 @@ plugins {
 // move to their own modules.
 
 apply plugin: 'com.adarshr.test-logger'
-
-configurations {
-    configureEach {
-        exclude group: "ch.qos.reload4j", module: "reload4j"
-        exclude group: "org.slf4j", module: "slf4j-reload4j"
-        exclude group: 'org.slf4j', module: 'slf4j-simple'
-        exclude group: 'io.grpc', module: 'grpc-xds'
-        exclude group: 'io.grpc', module: 'grpc-googleapis'
-    }
-}
 
 dependencies {
     // Types that connector modules see in core's API.

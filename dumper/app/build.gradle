@@ -24,6 +24,7 @@ buildscript {
 
 plugins {
     id 'dwh-migration-dumper.java-application-conventions'
+    id 'dwh-migration-dumper.google-cloud-conventions'
     id 'jacoco'
     id 'jacoco-report-aggregation'
     id 'org.cyclonedx.bom' version '1.10.0'
@@ -38,35 +39,9 @@ configurations {
     sources {
         transitive = true
     }
-
-    configureEach {
-        // *-over-slf4j bridges used
-        exclude group: "ch.qos.reload4j", module: "reload4j"
-        exclude group: "org.slf4j", module: "slf4j-reload4j"
-
-        // We use logback-classic instead of simple
-        exclude group: 'org.slf4j', module: 'slf4j-simple'
-
-        // DirectPath xDS routing is unused; grpc-xds >= 1.83 pulls in CEL and protobuf-java 4.x
-        exclude group: 'io.grpc', module: 'grpc-xds'
-        exclude group: 'io.grpc', module: 'grpc-googleapis'
-
-        // hadoop-auth pins Apache Kerby 2.0.3 (CVE-2026-57914). Kerby has no BOM and
-        // Hadoop pulls seven modules, so align the whole group instead of pinning each.
-        resolutionStrategy.eachDependency { details ->
-            if (details.requested.group == 'org.apache.kerby') {
-                details.useVersion(libs.versions.kerby.get())
-                details.because('CVE-2026-57914: hadoop-auth pins kerby 2.0.3')
-            }
-        }
-    }
 }
 
 dependencies {
-    compileOnly libs.auto.value.annotations
-
-    annotationProcessor libs.auto.value
-
     implementation project(':dumper:core')
     implementation project(':dumper:lib-common')
     implementation project(':dumper:lib-dumper-spi')
@@ -100,23 +75,6 @@ dependencies {
     implementation libs.snappy.java // explicit version for vulnerabilities update
     implementation libs.hadoop.shaded.guava // explicit version for vulnerabilities update
 
-    constraints {
-        // Versions above what the libraries ask for. Only gradle.lockfile held them before,
-        // so writing the lockfile again lowered them.
-        implementation(libs.woodstox.core) {
-            because 'hadoop-common asks for 5.4.0'
-        }
-        implementation(libs.stax2.api) {
-            because 'hadoop-common asks for 4.2.1'
-        }
-        implementation(libs.re2j) {
-            because 'hadoop-common asks for 1.1; the Google Cloud clients ask for 1.8 at runtime only'
-        }
-        implementation(libs.auto.value.annotations) {
-            because 'the Google Cloud clients ask for 1.11.0 at runtime; compileOnly uses this version'
-        }
-    }
-
     implementation libs.hadoop.hdfs.client
     implementation(libs.harawata.appdirs) {
         exclude group: "net.java.dev.jna", module: "jna"
@@ -128,19 +86,7 @@ dependencies {
     implementation libs.jackson.datatype.guava
     implementation libs.google.cloud.bigquery
 
-    //Overrides for google-cloud-bigquery transient deps
-    implementation platform(libs.opentelemetry.bom) // align transitive opentelemetry modules for vulnerabilities update
     runtimeOnly libs.opentelemetry.api.incubator // not in the BOM; must match the SDK version
-    implementation libs.grpc.netty.shaded // explicit version for vulnerabilities update
-    implementation platform(libs.grpc.bom) // align transitive grpc modules for vulnerabilities update
-    implementation libs.grpc.protobuf // explicit version for vulnerabilities update
-    implementation libs.grpc.stub // explicit version for vulnerabilities update
-    implementation libs.grpc.auth // explicit version for vulnerabilities update
-    implementation libs.grpc.opentelemetry // explicit version for vulnerabilities update
-    implementation libs.grpc.services // explicit version for vulnerabilities update
-    implementation libs.grpc.rls // explicit version for vulnerabilities update
-    implementation libs.grpc.bom // explicit version for vulnerabilities update
-    implementation libs.org.json // explicit version for vulnerabilities update
 
     implementation libs.google.cloud.nio
     implementation libs.google.cloud.kms
