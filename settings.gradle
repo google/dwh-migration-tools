@@ -19,5 +19,18 @@ include(
 	':dumper:lib-dumper-spi',
 	':dumper:lib-ext-bigquery',
 	':dumper:lib-ext-hive-metastore',
+	':dumper:core',
+	':dumper:connector-bigquery',
+	':dumper:connector-cloudera',
+	':dumper:connector-databricks',
+	':dumper:connector-hadoop',
+	':dumper:connector-hdfs',
+	':dumper:connector-hive',
+	':dumper:connector-jdbc-small',
+	':dumper:connector-oracle',
+	':dumper:connector-ranger',
+	':dumper:connector-redshift',
+	':dumper:connector-snowflake',
+	':dumper:connector-teradata',
 	':dumper:app'
 )

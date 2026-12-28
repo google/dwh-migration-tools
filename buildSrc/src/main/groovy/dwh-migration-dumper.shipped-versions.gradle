@@ -1,0 +1,76 @@
+/*
+ * Copyright 2022 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import java.util.Locale
+import org.gradle.api.GradleException
+
+// For the dumper's modules (dumper/core, dumper/connector-*): align any remaining unpinned
+// transitive libraries to the version the distribution ships, i.e. the runtimeClasspath versions in
+// dumper/app/gradle.lockfile. Declared overrides and BOMs live in shared conventions so Dependabot
+// bumps update all modules in one pass; this plugin catches unpinned transitives so a module's own
+// graph does not compile or test against older versions than dumper/app ships.
+// Constraints sit on a private non-consumable configuration extended only by the resolvable
+// *runtimeClasspath configurations, and each *compileClasspath resolves consistently with its
+// matching *runtimeClasspath so runtime-only transitive bumps (e.g. gson via grpc-core) propagate
+// within the same --write-locks pass and constraints never leak back into dumper/app via
+// runtimeElements or testFixturesRuntimeElements.
+
+def shippedLockfile = rootProject.file('dumper/app/gradle.lockfile')
+if (!shippedLockfile.exists()) {
+    throw new GradleException("Missing ${shippedLockfile}; cannot align module dependencies with dumper/app.")
+}
+
+def shippedVersionsConfig = configurations.create('shippedVersions') {
+    canBeConsumed = false
+    canBeResolved = false
+}
+
+configurations.matching {
+    it.canBeResolved && it.name.toLowerCase(Locale.ROOT).endsWith('runtimeclasspath')
+}.configureEach {
+    extendsFrom(shippedVersionsConfig)
+}
+
+def alignConsistentPair = { String compileName, String runtimeName ->
+    def compileConf = configurations.findByName(compileName)
+    def runtimeConf = configurations.findByName(runtimeName)
+    if (compileConf != null && runtimeConf != null) {
+        compileConf.shouldResolveConsistentlyWith(runtimeConf)
+    }
+}
+
+plugins.withId('java-base') {
+    alignConsistentPair('compileClasspath', 'runtimeClasspath')
+    alignConsistentPair('testCompileClasspath', 'testRuntimeClasspath')
+}
+
+plugins.withId('java-test-fixtures') {
+    alignConsistentPair('testFixturesCompileClasspath', 'testFixturesRuntimeClasspath')
+}
+
+def shipped = shippedLockfile.readLines()
+        .findAll { !it.startsWith('#') && it.contains('=') }
+        .findAll { it.split('=', 2)[1].split(',').contains('runtimeClasspath') }
+        .collect { it.split('=', 2)[0] }
+
+dependencies {
+    constraints {
+        shipped.each { coordinates ->
+            add(shippedVersionsConfig.name, coordinates) { because 'the version dumper/app ships' }
+        }
+    }
+}
