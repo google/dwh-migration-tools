@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Dependency-Check suppressions, read by the daily OWASP scan
+  (.github/workflows/dumper_daily_vulnerability_OWASP_scan.yml).
+
+  Use this file only for CPEs that Dependency-Check guesses for the Dumper's own jars. Handle findings
+  on third-party jars in known_cves.yml, which records a justification and an expiration date for each.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress>
+    <notes><![CDATA[
+      The Dumper's own jars (app, core, connector-<family>) have no Maven coordinates, so
+      Dependency-Check guesses CPEs from their file names. connector-postgresql.jar holds the Dumper's
+      PostgreSQL connector classes, but it gets cpe:/a:postgresql:postgresql, the PostgreSQL server,
+      and with it every PostgreSQL server CVE. The PostgreSQL JDBC driver ships as its own jar
+      (org.postgresql:postgresql), and both scanners check that jar by its coordinates.
+    ]]></notes>
+    <filePath regex="true">.*/lib/(app|core|connector-[a-z]+)\.jar</filePath>
+    <cpe>cpe:/a:postgresql:postgresql</cpe>
+  </suppress>
+</suppressions>
