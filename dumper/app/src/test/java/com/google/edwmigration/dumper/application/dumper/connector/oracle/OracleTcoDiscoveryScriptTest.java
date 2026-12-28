@@ -25,6 +25,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -80,11 +81,17 @@ public class OracleTcoDiscoveryScriptTest {
   }
 
   @Test
-  public void ora01017AuthFailure_exitsNonZeroAndWritesNoZip() throws Exception {
+  public void ora01017AuthFailure_runsSingleSqlplusCallAndWritesNoZip() throws Exception {
     Path scriptDir = setupSourceCheckoutLayout();
+    Path callLog = temp.newFile("auth-calls.log").toPath();
+    Files.write(callLog, new byte[0]);
     Path fakeBin =
         writeFakeSqlplus(
-            "#!/bin/bash\n"
+            callLog,
+            "if [ \"$1\" != '-s' ] || [ \"$2\" != '-L' ]; then\n"
+                + "  echo \"Unexpected flags: $1 $2\" >&2\n"
+                + "  exit 2\n"
+                + "fi\n"
                 + "echo 'ERROR:'\n"
                 + "echo 'ORA-01017: invalid username/password; logon denied'\n"
                 + "exit 1\n");
@@ -92,25 +99,41 @@ public class OracleTcoDiscoveryScriptTest {
     RunResult result = runScript(scriptDir, fakeBin, "user/badpass@localhost:1521/ORCLCDB");
 
     assertNotEquals("Script must fail when sqlplus fails", 0, result.exitCode);
-    assertTrue("Expected [ERROR] in output:\n" + result.output, result.output.contains("[ERROR]"));
+    assertEquals(
+        "Wrong password must invoke sqlplus exactly once before exiting",
+        1,
+        Files.readAllLines(callLog, UTF_8).size());
+    assertTrue("Expected [ERROR] in stderr:\n" + result.stderr, result.stderr.contains("[ERROR]"));
+    assertTrue(
+        "Expected ORA-01017 in stderr:\n" + result.stderr,
+        result.stderr.contains("ORA-01017: invalid username/password; logon denied"));
+    assertFalse(
+        "Connection string/password must not appear in output:\n" + result.output,
+        result.output.contains("badpass"));
     assertFalse(
         "Did not expect [SUCCESS] in output:\n" + result.output,
         result.output.contains("[SUCCESS]"));
     assertFalse(
-        "ZIP must not be created when all queries fail",
+        "ZIP must not be created when connection check fails",
         Files.exists(scriptDir.resolve("oracle_assessment_tco.zip")));
     assertFalse(
-        "Metadata file must not be created when all queries fail",
+        "Metadata file must not be created when connection check fails",
         Files.exists(scriptDir.resolve("out/compilerworks-metadata.yaml")));
     assertFalse(Files.exists(scriptDir.resolve(".query.sql")));
   }
 
   @Test
-  public void partialFailure_exitsNonZeroAndPackagesOnlySuccessfulExtracts() throws Exception {
+  public void partialFailure_reportsSpooledErrorToStderrAndPackagesSuccessfulExtracts()
+      throws Exception {
     Path scriptDir = setupSourceCheckoutLayout();
+    Path callLog = temp.newFile("partial-calls.log").toPath();
+    Files.write(callLog, new byte[0]);
     Path fakeBin =
         writeFakeSqlplus(
-            "#!/bin/bash\n"
+            callLog,
+            "if [ \"$#\" -eq 4 ]; then\n"
+                + "  exit 0\n"
+                + "fi\n"
                 + "query_file=\"$5\"\n"
                 + "out_csv=\"$6\"\n"
                 + "if grep -q 'cdb_hist_' \"$query_file\"; then\n"
@@ -128,7 +151,14 @@ public class OracleTcoDiscoveryScriptTest {
     long afterMs = System.currentTimeMillis();
 
     assertNotEquals("Partial failure must still exit non-zero", 0, result.exitCode);
-    assertTrue(result.output.contains("[ERROR]"));
+    assertEquals(8, Files.readAllLines(callLog, UTF_8).size());
+    assertTrue("Expected [ERROR] in stderr:\n" + result.stderr, result.stderr.contains("[ERROR]"));
+    assertTrue(
+        "Expected spooled ORA-00942 on stderr before CSV deletion:\n" + result.stderr,
+        result.stderr.contains("ORA-00942: table or view does not exist"));
+    assertFalse(
+        "Connection string/password must not appear in output:\n" + result.output,
+        result.output.contains("sys/pass@"));
 
     Path zipPath = scriptDir.resolve("oracle_assessment_tco.zip");
     assertTrue("Partial failure should keep usable extracts in ZIP", Files.exists(zipPath));
@@ -153,17 +183,26 @@ public class OracleTcoDiscoveryScriptTest {
   @Test
   public void packagedSqlLayout_allSucceed_exitsZeroWithRealTimestamp() throws Exception {
     Path scriptDir = setupPackagedLayout();
+    Path callLog = temp.newFile("success-calls.log").toPath();
+    Files.write(callLog, new byte[0]);
     Path fakeBin =
         writeFakeSqlplus(
-            "#!/bin/bash\n"
-                + "if [ \"$1\" != '-s' ] || [ \"$2\" != '-L' ]; then\n"
+            callLog,
+            "if [ \"$1\" != '-s' ] || [ \"$2\" != '-L' ]; then\n"
                 + "  echo \"Unexpected flags: $1 $2\" >&2\n"
                 + "  exit 2\n"
                 + "fi\n"
-                + "export_arg=\"${4#@}\"\n"
-                + "if ! grep -q 'WHENEVER SQLERROR EXIT 1;' \"$export_arg\" || ! grep -q 'WHENEVER OSERROR EXIT 1;' \"$export_arg\"; then\n"
-                + "  echo 'export.sql missing WHENEVER SQLERROR/OSERROR EXIT' >&2\n"
+                + "arg4=\"${4#@}\"\n"
+                + "if ! grep -q 'WHENEVER SQLERROR EXIT 1;' \"$arg4\" || ! grep -q 'WHENEVER OSERROR EXIT 1;' \"$arg4\"; then\n"
+                + "  echo 'Script missing WHENEVER SQLERROR/OSERROR EXIT' >&2\n"
                 + "  exit 3\n"
+                + "fi\n"
+                + "if [ \"$#\" -eq 4 ]; then\n"
+                + "  if ! grep -q 'SELECT 1 FROM DUAL;' \"$arg4\"; then\n"
+                + "    echo 'Pre-flight check missing SELECT 1 FROM DUAL;' >&2\n"
+                + "    exit 4\n"
+                + "  fi\n"
+                + "  exit 0\n"
                 + "fi\n"
                 + "out_csv=\"$6\"\n"
                 + "if [[ \"$out_csv\" == *sys-metric-history.csv ]]; then\n"
@@ -177,6 +216,10 @@ public class OracleTcoDiscoveryScriptTest {
     long afterMs = System.currentTimeMillis();
 
     assertEquals("Expected exit 0 when all queries succeed:\n" + result.output, 0, result.exitCode);
+    assertEquals(8, Files.readAllLines(callLog, UTF_8).size());
+    assertFalse(
+        "Connection string/password must not appear in output:\n" + result.output,
+        result.output.contains("sys/pass@"));
 
     Path zipPath = scriptDir.resolve("oracle_assessment_tco.zip");
     assertTrue(Files.exists(zipPath));
@@ -193,16 +236,24 @@ public class OracleTcoDiscoveryScriptTest {
   public void missingSqlFile_countsAsFailure() throws Exception {
     Path scriptDir = setupPackagedLayout();
     Files.delete(scriptDir.resolve("sql/awr/segment-stats.sql"));
+    Path callLog = temp.newFile("missing-calls.log").toPath();
+    Files.write(callLog, new byte[0]);
     Path fakeBin =
         writeFakeSqlplus(
-            "#!/bin/bash\n" + "out_csv=\"$6\"\n" + "printf 'ConId\\n1\\n' > \"$out_csv\"\n");
+            callLog,
+            "if [ \"$#\" -eq 4 ]; then\n"
+                + "  exit 0\n"
+                + "fi\n"
+                + "out_csv=\"$6\"\n"
+                + "printf 'ConId\\n1\\n' > \"$out_csv\"\n");
 
     RunResult result = runScript(scriptDir, fakeBin, "sys/pass@localhost:1521/ORCLCDB");
 
     assertNotEquals("Missing SQL file must cause non-zero exit", 0, result.exitCode);
+    assertEquals(7, Files.readAllLines(callLog, UTF_8).size());
     assertTrue(
-        "Expected missing file error in output:\n" + result.output,
-        result.output.contains("segment-stats.sql") && result.output.contains("[ERROR]"));
+        "Expected missing file error in stderr:\n" + result.stderr,
+        result.stderr.contains("segment-stats.sql") && result.stderr.contains("[ERROR]"));
 
     Path zipPath = scriptDir.resolve("oracle_assessment_tco.zip");
     assertTrue(Files.exists(zipPath));
@@ -248,10 +299,16 @@ public class OracleTcoDiscoveryScriptTest {
     }
   }
 
-  private Path writeFakeSqlplus(String scriptContent) throws IOException {
+  private Path writeFakeSqlplus(Path callLog, String scriptBody) throws IOException {
     Path binDir = temp.newFolder("fakebin").toPath();
     Path sqlplus = binDir.resolve("sqlplus");
-    Files.write(sqlplus, scriptContent.getBytes(UTF_8));
+    String content =
+        "#!/bin/bash\n"
+            + "printf '%s\\n' \"$*\" >> '"
+            + callLog.toAbsolutePath()
+            + "'\n"
+            + scriptBody;
+    Files.write(sqlplus, content.getBytes(UTF_8));
     sqlplus.toFile().setExecutable(true);
     return binDir;
   }
@@ -260,22 +317,20 @@ public class OracleTcoDiscoveryScriptTest {
       throws IOException, InterruptedException {
     ProcessBuilder pb = new ProcessBuilder("./tco_discovery.sh", conn);
     pb.directory(scriptDir.toFile());
-    pb.redirectErrorStream(true);
     String pathEnv = System.getenv("PATH");
     pb.environment().put("PATH", fakeBin + (pathEnv != null ? ":" + pathEnv : ""));
 
+    Path stdoutFile = temp.newFile("tco-stdout.log").toPath();
+    Path stderrFile = temp.newFile("tco-stderr.log").toPath();
+    pb.redirectOutput(stdoutFile.toFile());
+    pb.redirectError(stderrFile.toFile());
+
     Process process = pb.start();
     process.getOutputStream().close();
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-    try (InputStream in = process.getInputStream()) {
-      byte[] buf = new byte[4096];
-      int n;
-      while ((n = in.read(buf)) != -1) {
-        baos.write(buf, 0, n);
-      }
-    }
     assertTrue("tco_discovery.sh timed out", process.waitFor(30, TimeUnit.SECONDS));
-    return new RunResult(process.exitValue(), new String(baos.toByteArray(), UTF_8));
+    String stdout = new String(Files.readAllBytes(stdoutFile), StandardCharsets.UTF_8);
+    String stderr = new String(Files.readAllBytes(stderrFile), StandardCharsets.UTF_8);
+    return new RunResult(process.exitValue(), stdout, stderr);
   }
 
   private static void assertMetadataValid(String metadata, long beforeMs, long afterMs) {
@@ -334,11 +389,15 @@ public class OracleTcoDiscoveryScriptTest {
 
   private static final class RunResult {
     final int exitCode;
+    final String stdout;
+    final String stderr;
     final String output;
 
-    RunResult(int exitCode, String output) {
+    RunResult(int exitCode, String stdout, String stderr) {
       this.exitCode = exitCode;
-      this.output = output;
+      this.stdout = stdout;
+      this.stderr = stderr;
+      this.output = stdout + stderr;
     }
   }
 }

@@ -48,6 +48,28 @@ if ! command -v zip >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! printf '%s\n' \
+  'WHENEVER SQLERROR EXIT 1;' \
+  'WHENEVER OSERROR EXIT 1;' \
+  'SET ECHO OFF FEEDBACK OFF HEADING OFF PAGESIZE 0 TERMOUT ON VERIFY OFF' \
+  'SELECT 1 FROM DUAL;' \
+  'EXIT SUCCESS' > "$TMP_QUERY_FILE"; then
+  echo "[ERROR]: Failed to prepare Oracle connection check query." >&2
+  exit 1
+fi
+
+echo "[INFO]: Testing Oracle connection..."
+conn_status=0
+conn_output=$(sqlplus -s -L "$ORACLE_CONN" "@$TMP_QUERY_FILE" < /dev/null 2>&1) || conn_status=$?
+rm -f "$TMP_QUERY_FILE"
+if [ "$conn_status" -ne 0 ]; then
+  echo "[ERROR]: Oracle connection check failed (exit code $conn_status)." >&2
+  if [ -n "$conn_output" ]; then
+    printf '%s\n' "$conn_output" | tail -n 20 >&2
+  fi
+  exit 1
+fi
+
 mkdir -p "$OUTPUT_DIR"
 
 succeeded_count=0
@@ -77,13 +99,16 @@ for sql_file in "${DISCOVERY_SQLS[@]}"; do
     SPINNER_PID=$!
 
     # Run SQL*Plus (-L attempts logon once so invalid credentials fail immediately)
-    sqlplus -s -L "$ORACLE_CONN" "@$EXPORT_SCRIPT" "$TMP_QUERY_FILE" "$output_csv" "$DURATION_DAYS"
+    sqlplus -s -L "$ORACLE_CONN" "@$EXPORT_SCRIPT" "$TMP_QUERY_FILE" "$output_csv" "$DURATION_DAYS" < /dev/null
     sqlplus_status=$?
     stop_spinner "$SPINNER_PID"
     SPINNER_PID=""
 
     if [ "$sqlplus_status" -ne 0 ]; then
       echo "[ERROR]: $base_name extraction failed (exit code $sqlplus_status)." >&2
+      if [ -s "$output_csv" ]; then
+        tail -n 20 "$output_csv" >&2
+      fi
       rm -f "$output_csv"
       failed_count=$((failed_count + 1))
     else
