@@ -1,0 +1,39 @@
+/*
+ * Copyright 2022-2025 Google LLC
+ * Copyright 2013-2021 CompilerWorks
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Versions of the gRPC and OpenTelemetry libraries that the Google Cloud clients bring in. Modules
+// that use those clients directly (dumper/core, dumper/lib-ext-bigquery, dumper/app) apply this, so
+// a version bump updates all lockfiles in one --write-locks run. In library modules the BOMs are
+// api, so that connector modules get the same versions when they compile.
+
+dependencies {
+    def bomScope = plugins.hasPlugin('java-library') ? 'api' : 'implementation'
+    add(bomScope, platform(libs.opentelemetry.bom))
+    add(bomScope, platform(libs.grpc.bom))
+    if (plugins.hasPlugin('java-test-fixtures')) {
+        testFixturesApi platform(libs.opentelemetry.bom)
+        testFixturesApi platform(libs.grpc.bom)
+    }
+    implementation libs.grpc.netty.shaded // explicit version for vulnerabilities update
+    implementation libs.grpc.protobuf // explicit version for vulnerabilities update
+    implementation libs.grpc.stub // explicit version for vulnerabilities update
+    implementation libs.grpc.auth // explicit version for vulnerabilities update
+    implementation libs.grpc.opentelemetry // explicit version for vulnerabilities update
+    implementation libs.grpc.services // explicit version for vulnerabilities update
+    implementation libs.grpc.rls // explicit version for vulnerabilities update
+    implementation libs.grpc.bom // explicit version for vulnerabilities update
+}
