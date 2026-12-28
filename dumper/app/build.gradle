@@ -208,6 +208,10 @@ jacoco {
 }
 
 test {
+    // Keep slf4j-api 2.x ahead of the Hive shadow jar (bundles SLF4J 1.7.13) so Logback binds in tests.
+    classpath =
+        files(configurations.testRuntimeClasspath.filter { it.name.startsWith('slf4j-api-') }) +
+        sourceSets.test.runtimeClasspath
     finalizedBy jacocoTestReport // report is always generated after tests run
 }
 
