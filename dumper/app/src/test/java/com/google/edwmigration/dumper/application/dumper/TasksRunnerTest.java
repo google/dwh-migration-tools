@@ -24,6 +24,10 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.common.collect.ImmutableList;
 import com.google.common.io.ByteSink;
 import com.google.edwmigration.dumper.application.dumper.handle.Handle;
@@ -53,6 +57,7 @@ import org.junit.contrib.java.lang.system.SystemOutRule;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
+import org.slf4j.LoggerFactory;
 
 @RunWith(JUnit4.class)
 public class TasksRunnerTest {
@@ -290,9 +295,27 @@ public class TasksRunnerTest {
             ImmutableList.of(accessDeniedTask, succeedingTask),
             arguments);
 
-    runner.run();
+    Logger logger = (Logger) LoggerFactory.getLogger(TasksRunner.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      runner.run();
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
 
     assertTrue(handleExceptionCalled.get());
+    assertTrue(
+        appender.list.stream()
+            .anyMatch(
+                event ->
+                    event.getLevel() == Level.WARN
+                        && event
+                            .getFormattedMessage()
+                            .startsWith("Task failed due to access denied:")
+                        && event.getThrowableProxy() == null));
     assertEquals(TaskState.FAILED, state.getTaskState(accessDeniedTask));
     Path exceptionFile = outputRoot.resolve("access-denied.csv.exception.txt");
     assertTrue(Files.exists(exceptionFile));
