@@ -1,0 +1,287 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Runs a hardened, read-only Gemini CLI review (no GITHUB_TOKEN, no shell, no
+# MCP write tools) and posts one sanitized COMMENT-only review or thread reply
+# via `.github/scripts/gemini_review_state.py`.
+
+name: "Gemini PR Review"
+
+on:
+  workflow_call:
+    inputs:
+      pull_number:
+        type: "string"
+        required: true
+      mode:
+        type: "string"
+        default: "full"
+        required: false
+      trigger_event:
+        type: "string"
+        default: "pull_request"
+        required: false
+      trigger_comment_id:
+        type: "string"
+        default: ""
+        required: false
+      additional_context:
+        type: "string"
+        default: ""
+        required: false
+    secrets:
+      GEMINI_API_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  review:
+    name: "review"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 45
+    permissions:
+      contents: "read"
+      issues: "write"
+      pull-requests: "write"
+    concurrency:
+      group: "gemini-review-pr-${{ inputs.pull_number }}"
+      cancel-in-progress: ${{ inputs.mode != 'auto' }}
+    steps:
+      - name: "Record start time"
+        id: "start"
+        run: |
+          echo "started_at=$(date +%s)" >> "${GITHUB_OUTPUT}"
+
+      - name: "Checkout base branch"
+        id: "checkout"
+        # SECURITY: Always check out the trusted base commit or default branch,
+        # never the PR head. PR head files are staged safely by `prepare` under
+        # `.gemini/pr_head/` with instruction files and binaries scrubbed.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: "${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}"
+
+      - name: "Check bootstrap and secret readiness"
+        id: "ready"
+        env:
+          HAS_API_KEY: "${{ secrets.GEMINI_API_KEY != '' }}"
+        run: |
+          if [[ ! -f ".github/scripts/gemini_review_state.py" ]]; then
+            echo "::notice::.github/scripts/gemini_review_state.py is not on the base branch yet; skipping review until merged."
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if [[ "${HAS_API_KEY}" != "true" ]]; then
+            echo "::warning::GEMINI_API_KEY secret is not configured; skipping automated review."
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "ready=true" >> "${GITHUB_OUTPUT}"
+
+      - name: "Prepare review context"
+        id: "prepare"
+        if: |-
+          steps.ready.outputs.ready == 'true'
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPOSITORY: "${{ github.repository }}"
+          PULL_NUMBER: "${{ inputs.pull_number }}"
+          REQUEST_TYPE: "${{ inputs.mode == 'reply' && 'reply' || 'review' }}"
+          MODE: "${{ inputs.mode }}"
+          TRIGGER_EVENT: "${{ inputs.trigger_event }}"
+          TRIGGER_COMMENT_ID: "${{ inputs.trigger_comment_id }}"
+          ADDITIONAL_CONTEXT: "${{ inputs.additional_context }}"
+          BOT_LOGIN: "github-actions[bot]"
+          MAX_AUTO_REVIEWS: "${{ vars.GEMINI_MAX_AUTO_REVIEWS || '10' }}"
+        run: |
+          python3 .github/scripts/gemini_review_state.py prepare \
+            --repository "${REPOSITORY}" \
+            --pull-number "${PULL_NUMBER}" \
+            --request-type "${REQUEST_TYPE}" \
+            --mode "${MODE}" \
+            --trigger-event "${TRIGGER_EVENT}" \
+            --trigger-comment-id "${TRIGGER_COMMENT_ID}" \
+            --bot-login "${BOT_LOGIN}" \
+            --max-auto-reviews "${MAX_AUTO_REVIEWS}" \
+            --output-dir ".gemini"
+
+      - name: "Run Gemini CLI (read-only)"
+        id: "gemini_run"
+        if: |-
+          steps.ready.outputs.ready == 'true' &&
+          steps.prepare.outputs.mode != 'skip'
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        continue-on-error: true
+        timeout-minutes: 20
+        env: &gemini_env
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          GEMINI_TELEMETRY_ENABLED: "true"
+          GEMINI_TELEMETRY_TARGET: "local"
+          GEMINI_TELEMETRY_OUTFILE: "${{ runner.temp }}/gemini-cli-telemetry.log"
+          GEMINI_TELEMETRY_LOG_PROMPTS: "false"
+        with: &gemini_with
+          gemini_api_key: "${{ secrets.GEMINI_API_KEY }}"
+          gemini_cli_version: "${{ vars.GEMINI_CLI_VERSION }}"
+          gemini_model: "${{ vars.GEMINI_MODEL }}"
+          github_pr_number: "${{ inputs.pull_number }}"
+          workflow_name: "dwh-gemini-review"
+          prompt: "/dwh-review"
+          settings: |-
+            {
+              "model": {
+                "maxSessionTurns": 80
+              },
+              "telemetry": {
+                "enabled": false
+              },
+              "security": {
+                "environmentVariableRedaction": {
+                  "enabled": true,
+                  "allowed": []
+                }
+              },
+              "tools": {
+                "core": [
+                  "read_file",
+                  "grep_search",
+                  "glob",
+                  "list_directory"
+                ],
+                "allowed": []
+              }
+            }
+
+      - name: "Classify failure"
+        id: "classify"
+        if: |-
+          steps.gemini_run.outcome == 'failure'
+        env:
+          ATTEMPT_STARTED_AT: "${{ steps.prepare.outputs.prepared_at }}"
+        run: |
+          python3 .github/scripts/gemini_review_state.py classify \
+            --attempt-timeout-minutes 20 \
+            --attempt-started-at "${ATTEMPT_STARTED_AT}"
+
+      - name: "Prepare transient retry"
+        id: "before_retry"
+        if: |-
+          steps.classify.outputs.retryable == 'true'
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPOSITORY: "${{ github.repository }}"
+          PULL_NUMBER: "${{ inputs.pull_number }}"
+          BOT_LOGIN: "github-actions[bot]"
+          HEAD_SHA: "${{ steps.prepare.outputs.head_sha }}"
+          STARTED_AT: "${{ steps.start.outputs.started_at }}"
+          BACKOFF_SECONDS: "${{ steps.classify.outputs.backoff_seconds || '60' }}"
+        run: |
+          backoff="${BACKOFF_SECONDS:-60}"
+          if [[ ! "${backoff}" =~ ^[0-9]+$ ]]; then
+            backoff=60
+          fi
+          if (( backoff < 1 )); then backoff=1; elif (( backoff > 120 )); then backoff=120; fi
+          sleep "${backoff}"
+          python3 .github/scripts/gemini_review_state.py before-retry \
+            --repository "${REPOSITORY}" \
+            --pull-number "${PULL_NUMBER}" \
+            --bot-login "${BOT_LOGIN}" \
+            --head-sha "${HEAD_SHA}" \
+            --since "${STARTED_AT}"
+
+      - name: "Retry Gemini CLI (read-only)"
+        id: "gemini_retry"
+        if: |-
+          steps.before_retry.outputs.already_posted == 'false'
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        continue-on-error: true
+        timeout-minutes: 20
+        env: *gemini_env
+        with: *gemini_with
+
+      - name: "Post sanitized review or reply"
+        id: "apply"
+        if: |-
+          steps.ready.outputs.ready == 'true' &&
+          steps.prepare.outputs.mode != 'skip' &&
+          (steps.gemini_run.outcome == 'success' || steps.gemini_retry.outcome == 'success')
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPOSITORY: "${{ github.repository }}"
+          PULL_NUMBER: "${{ inputs.pull_number }}"
+          TRIGGER_EVENT: "${{ inputs.trigger_event }}"
+          TRIGGER_COMMENT_ID: "${{ inputs.trigger_comment_id }}"
+          BOT_LOGIN: "github-actions[bot]"
+          HEAD_SHA: "${{ steps.prepare.outputs.head_sha }}"
+        run: |
+          python3 .github/scripts/gemini_review_state.py apply \
+            --repository "${REPOSITORY}" \
+            --pull-number "${PULL_NUMBER}" \
+            --trigger-event "${TRIGGER_EVENT}" \
+            --trigger-comment-id "${TRIGGER_COMMENT_ID}" \
+            --bot-login "${BOT_LOGIN}" \
+            --head-sha "${HEAD_SHA}" \
+            --output-dir ".gemini"
+
+      - name: "Record review telemetry"
+        id: "telemetry"
+        if: |-
+          always() &&
+          steps.ready.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          REPOSITORY: "${{ github.repository }}"
+          PULL_NUMBER: "${{ inputs.pull_number }}"
+          RUN_ID: "${{ github.run_id }}"
+          RUN_ATTEMPT: "${{ github.run_attempt }}"
+          TRIGGER: "${{ inputs.trigger_event }}"
+          REQUESTED_MODE: "${{ inputs.mode }}"
+          STARTED_AT: "${{ steps.start.outputs.started_at }}"
+          PREPARED_AT: "${{ steps.prepare.outputs.prepared_at }}"
+          FIRST_OUTCOME: "${{ steps.gemini_run.outcome }}"
+          FIRST_FAILURE_TYPE: "${{ steps.classify.outputs.failure_type }}"
+          ALREADY_POSTED: "${{ steps.before_retry.outputs.already_posted }}"
+          RETRY_OUTCOME: "${{ steps.gemini_retry.outcome }}"
+          JOB_STATUS: "${{ job.status }}"
+          GEMINI_TELEMETRY_OUTFILE: "${{ runner.temp }}/gemini-cli-telemetry.log"
+        run: |
+          python3 .github/scripts/gemini_review_state.py telemetry \
+            --output-dir ".gemini" \
+            --output "${RUNNER_TEMP}/gemini-review-telemetry.json"
+
+      - name: "Upload review telemetry"
+        if: |-
+          always() &&
+          steps.telemetry.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: "gemini-review-telemetry-${{ inputs.pull_number }}-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: "${{ runner.temp }}/gemini-review-telemetry.json"
+          retention-days: 90
+          if-no-files-found: "ignore"
+
+      - name: "Fail if review execution failed"
+        if: |-
+          steps.ready.outputs.ready == 'true' &&
+          steps.prepare.outputs.mode != 'skip' &&
+          steps.gemini_run.outcome == 'failure' &&
+          steps.gemini_retry.outcome != 'success' &&
+          steps.before_retry.outputs.already_posted != 'true'
+        env:
+          FAILURE_TYPE: "${{ steps.classify.outputs.failure_type }}"
+        run: |
+          echo "::error::Gemini PR review failed (${FAILURE_TYPE:-unknown})."
+          exit 1
