@@ -1,0 +1,205 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Dispatches automated Gemini PR reviews and maintainer `@gemini-cli` mentions.
+# Uses `pull_request` (never `pull_request_target`) for same-repo PRs; fork PRs
+# are reviewed on demand when a maintainer comments `@gemini-cli /review`.
+
+name: "Gemini PR Review Dispatch"
+
+on:
+  pull_request:
+    types: ["opened", "ready_for_review", "synchronize", "labeled"]
+  issue_comment: # zizmor: ignore[dangerous-triggers] - gated to repo maintainers; checks out default branch only and never executes PR code
+    types: ["created"]
+  pull_request_review_comment: # zizmor: ignore[dangerous-triggers] - gated to repo maintainers; checks out default branch only and never executes PR code
+    types: ["created"]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: "dispatch"
+    if: |-
+      (
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.user.type == 'User' &&
+        github.event.sender.type == 'User' &&
+        !contains(github.event.pull_request.labels.*.name, 'skip-review-bot') &&
+        (
+          github.event.action == 'opened' ||
+          github.event.action == 'ready_for_review' ||
+          github.event.action == 'synchronize' ||
+          (github.event.action == 'labeled' && github.event.label.name == 'gemini-review')
+        )
+      ) || (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        github.event.sender.type == 'User' &&
+        contains(github.event.comment.body, '@gemini-cli') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+      ) || (
+        github.event_name == 'pull_request_review_comment' &&
+        github.event.sender.type == 'User' &&
+        contains(github.event.comment.body, '@gemini-cli') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+      )
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    permissions:
+      contents: "read"
+      issues: "write"
+      pull-requests: "write"
+    outputs:
+      command: "${{ steps.parse.outputs.command }}"
+      mode: "${{ steps.parse.outputs.mode }}"
+      pull_number: "${{ steps.parse.outputs.pull_number }}"
+      trigger_event: "${{ steps.parse.outputs.trigger_event }}"
+      trigger_comment_id: "${{ steps.parse.outputs.trigger_comment_id }}"
+      additional_context: "${{ steps.parse.outputs.additional_context }}"
+    steps:
+      - name: "Parse trigger event"
+        id: "parse"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const payload = context.payload;
+            const eventName = context.eventName;
+            const action = payload.action || '';
+            const mentionRe = /(?:^|\s)@gemini-cli(?=$|[\s/:,.?!])/i;
+
+            let command = 'skip';
+            let mode = 'full';
+            let pullNumber = '';
+            let triggerCommentId = '';
+            let additionalContext = '';
+
+            if (eventName === 'pull_request') {
+              pullNumber = String(payload.pull_request.number);
+              command = 'review';
+              if (action === 'synchronize') {
+                mode = 'auto';
+              } else {
+                mode = 'full';
+              }
+            } else if (
+              eventName === 'issue_comment' ||
+              eventName === 'pull_request_review_comment'
+            ) {
+              const rawBody = (payload.comment && payload.comment.body) || '';
+              // Strip fenced code blocks and inline code spans before matching.
+              const cleaned = rawBody
+                .replace(/```[\s\S]*?```/g, ' ')
+                .replace(/`[^`]*`/g, ' ');
+              const match = mentionRe.exec(cleaned);
+              if (match) {
+                pullNumber = String(
+                  eventName === 'issue_comment'
+                    ? payload.issue.number
+                    : payload.pull_request.number
+                );
+                triggerCommentId = String(payload.comment.id);
+                const after = rawBody
+                  .slice(rawBody.toLowerCase().indexOf('@gemini-cli') + '@gemini-cli'.length)
+                  .trim();
+                const reviewMatch = /^\/?review\b\s*([\s\S]*)$/i.exec(after);
+                if (reviewMatch) {
+                  command = 'review';
+                  mode = 'full';
+                  additionalContext = reviewMatch[1].trim().slice(0, 1000);
+                } else {
+                  command = 'reply';
+                  mode = 'reply';
+                  additionalContext = after.slice(0, 1000);
+                }
+                // Best-effort eyes reaction for explicit mentions.
+                try {
+                  if (eventName === 'issue_comment') {
+                    await github.rest.reactions.createForIssueComment({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      comment_id: payload.comment.id,
+                      content: 'eyes',
+                    });
+                  } else {
+                    await github.rest.reactions.createForPullRequestReviewComment({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      comment_id: payload.comment.id,
+                      content: 'eyes',
+                    });
+                  }
+                } catch (err) {
+                  core.warning(`Could not add eyes reaction: ${err.message}`);
+                }
+              }
+            }
+
+            core.setOutput('command', command);
+            core.setOutput('mode', mode);
+            core.setOutput('pull_number', pullNumber);
+            core.setOutput('trigger_event', eventName);
+            core.setOutput('trigger_comment_id', triggerCommentId);
+            core.setOutput('additional_context', additionalContext);
+
+  debounce:
+    name: "debounce"
+    needs: "dispatch"
+    if: |-
+      needs.dispatch.outputs.command == 'review' &&
+      needs.dispatch.outputs.mode == 'auto'
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 35
+    permissions: {}
+    concurrency:
+      group: "gemini-review-debounce-${{ needs.dispatch.outputs.pull_number }}"
+      cancel-in-progress: true
+    steps:
+      - name: "Wait for push burst to settle"
+        env:
+          DEBOUNCE_SECONDS: "${{ vars.GEMINI_REVIEW_DEBOUNCE_SECONDS || '300' }}"
+        run: |
+          if [[ ! "${DEBOUNCE_SECONDS}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid GEMINI_REVIEW_DEBOUNCE_SECONDS: ${DEBOUNCE_SECONDS}"
+            exit 1
+          fi
+          if (( DEBOUNCE_SECONDS > 1800 )); then
+            echo "::error::GEMINI_REVIEW_DEBOUNCE_SECONDS must be <= 1800 (got ${DEBOUNCE_SECONDS})"
+            exit 1
+          fi
+          sleep "${DEBOUNCE_SECONDS}"
+
+  review:
+    name: "review"
+    needs: ["dispatch", "debounce"]
+    if: |-
+      !cancelled() &&
+      needs.dispatch.result == 'success' &&
+      (needs.dispatch.outputs.command == 'review' || needs.dispatch.outputs.command == 'reply') &&
+      (needs.debounce.result == 'success' || needs.debounce.result == 'skipped')
+    permissions:
+      contents: "read"
+      issues: "write"
+      pull-requests: "write"
+    uses: "./.github/workflows/gemini_review.yml"
+    with:
+      pull_number: "${{ needs.dispatch.outputs.pull_number }}"
+      mode: "${{ needs.dispatch.outputs.mode }}"
+      trigger_event: "${{ needs.dispatch.outputs.trigger_event }}"
+      trigger_comment_id: "${{ needs.dispatch.outputs.trigger_comment_id }}"
+      additional_context: "${{ needs.dispatch.outputs.additional_context }}"
+    secrets:
+      GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"

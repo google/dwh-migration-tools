@@ -1,0 +1,81 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: "Review Bot Config Tests"
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - ".github/scripts/**"
+      - ".github/workflows/gemini_*.yml"
+      - ".github/workflows/review_bot_tests.yml"
+      - ".github/review-bot/**"
+      - ".gemini/**"
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/scripts/**"
+      - ".github/workflows/gemini_*.yml"
+      - ".github/workflows/review_bot_tests.yml"
+      - ".github/review-bot/**"
+      - ".gemini/**"
+
+permissions: {}
+
+jobs:
+  test:
+    name: "test"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    permissions:
+      contents: "read"
+    steps:
+      - name: "Checkout code"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Run review bot unit tests"
+        run: |
+          python3 -m unittest discover -s .github/scripts -p '*_test.py' -v
+
+      - name: "Validate command TOML"
+        run: |
+          python3 - << 'EOF'
+          import pathlib, tomllib
+          data = tomllib.loads(pathlib.Path(".gemini/commands/dwh-review.toml").read_text(encoding="utf-8"))
+          assert data.get("description"), "missing description"
+          assert data.get("prompt"), "missing prompt"
+          print("Validated .gemini/commands/dwh-review.toml")
+          EOF
+
+      - name: "Validate workflow YAML"
+        run: |
+          python3 - << 'EOF'
+          import pathlib, sys
+          try:
+            import yaml
+          except ImportError:
+            print("PyYAML not installed; skipping YAML parse check")
+            sys.exit(0)
+          for p in (
+              ".github/workflows/gemini_dispatch.yml",
+              ".github/workflows/gemini_review.yml",
+              ".github/workflows/review_bot_tests.yml",
+          ):
+            doc = yaml.safe_load(pathlib.Path(p).read_text(encoding="utf-8"))
+            assert isinstance(doc, dict) and "jobs" in doc, f"invalid workflow: {p}"
+            print(f"Validated {p}")
+          EOF
